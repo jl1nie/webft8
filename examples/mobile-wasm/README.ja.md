@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# 既存モバイルアプリからWASMデコーダーを呼ぶ参考例
+# 既存モバイルアプリからWASMのエンコード・デコードを呼ぶ参考例
 
 [English](README.md)
 
@@ -15,7 +15,8 @@ PWAの画面やホーム画面へのインストールは不要です。
 ```
 
 このコードは音声を端末内で復号し、HTTPはWeb側ファイルの取得に使います。
-最初の対象は、**アプリが前面にある間のFT8受信**です。
+対象は、**アプリが前面にある間のFT8音声生成と復号**です。
+エンコードはPCMを返し、音声再生・UTC送信時刻の制御・PTT操作はホスト側で扱います。
 
 ## ライセンス区分と免責
 
@@ -35,7 +36,7 @@ PWAの画面やホーム画面へのインストールは不要です。
 
 既存PWA全体のライセンスは変更しません。現在のPWAのメイン画面は送信用WASMも
 直接importするため、独立したフロントエンドとして配布する案では、その呼び出しも
-エンジン側へ移す必要があります。本サンプルは受信側のみを実装します。
+エンジン側へ移す必要があります。本サンプルはその境界を通したエンコードと復号を示します。
 
 ## Web側の組立とHTTPS配信
 
@@ -43,14 +44,35 @@ PWAの画面やホーム画面へのインストールは不要です。
 
 ```sh
 wasm-pack build --target web --release ft8-web
-bash examples/mobile-wasm/build-web.sh
+bash examples/mobile-wasm/build-web.sh --pages
 ```
 
 `examples/mobile-wasm/dist/`の**全ファイル**を、管理するHTTPS配信元へまとめて配置します。
 GPLに従って対応ソース・ビルド情報・ライセンス・著作権表記も提供してください。
 ネイティブ側には、その配信先の`https://YOUR_HOST/native-decoder.html`を指定します。
-JSとWASMは同じビルドの組を使います。スクリプトはローカルで組み立てるだけで、
-アップロードや公開中PWAの変更は行いません。
+JSとWASMは同じビルドの組を使います。組立にはNode.js 22以降が必要です。
+`--pages`を省略すると、独立配信用の`dist/`だけを作ります。
+
+### 我々のgithub.ioからの配布
+
+既存GitHub Pagesサイトから静的に配布できます。サーバーAPI、CORSの例外設定、
+COOP／COEPヘッダー、PWAのインストールは不要です。`--pages`で
+`docs/mobile-wasm/v1-<内容のハッシュ>/`へ一式を配置し、
+`docs/mobile-wasm/index.json`に配布情報を出力します。
+`endpointURL`、対応操作、mfsk-core版、JS／WASMのSHA-256、ソースとライセンスの
+参照先を記録し、各配布物には`LICENSE`・`SOURCE.md`と一致するJS／WASMを含めます。
+
+**変更が既存Pagesの公開ブランチへ取り込まれた後**の配布情報URLです。
+
+```text
+https://jl1nie.github.io/webft8/mobile-wasm/index.json
+```
+
+その`endpointURL`を確認し、完全なHTTPS URLをネイティブクライアントに固定して使います。
+配布情報のJSON URL自体をWebViewへ渡すものではありません。古い配布ディレクトリは
+保持し、新しいビルドには新しいURLを付けます。`deploy.sh`とコミットフックがPWAと
+一緒に配布物を再生成・ステージします。組立だけではアップロードされず、
+未マージのPRは公開されません。
 
 ## iOS 17以降／Swift
 
@@ -73,6 +95,18 @@ func decodeCapturedSlot(pcm16LE: Data, slotStartUnixMs: Int64) {
         switch result {
         case .success(let slot):
             print(slot.slotStartUnixMs, slot.messages.map(\.message)) // 既存GUI・ログへ
+        case .failure(let error): print(error)
+        }
+    }
+}
+
+// 参考用の往復確認。音声デバイス・無線機は使用しません。
+func roundTripForReference(slotStartUnixMs: Int64) {
+    guard let decoder else { return }
+    decoder.encode(call1: "CQ", call2: "K1ABC", report: "FN42") { [weak decoder] result in
+        switch result {
+        case .success(let audio):
+            decoder?.decode(pcm16LE: audio.pcm16LE, slotStartUnixMs: slotStartUnixMs) { print($0) }
         case .failure(let error): print(error)
         }
     }
@@ -123,6 +157,16 @@ fun decodeCapturedSlot(pcm16LE: ByteArray, slotStartUnixMs: Long) {
     }
 }
 
+// 参考用の往復確認。音声デバイスやPTTは操作しません。
+fun roundTripForReference(slotStartUnixMs: Long) {
+    val client = decoder ?: return
+    client.encode("CQ", "K1ABC", "FN42") { encoded ->
+        encoded.onSuccess { audio ->
+            client.decode(audio.pcm16LE, slotStartUnixMs) { result -> println(result) }
+        }.onFailure { error -> android.util.Log.e("decoder", "Encode failed", error) }
+    }
+}
+
 fun endDecoderSession() {
     decoder?.close()
     decoder = null
@@ -142,14 +186,26 @@ fun endDecoderSession() {
 ```
 
 成功時は`id`・`slotStartUnixMs`・`ok: true`・`messages`、失敗時は`id`・`ok: false`・
-`error: {code, message}`を返します。`initialize`で参照プロトコルを確認でき、
-`dispose`でWorkerを終了します。
+`error: {code, message}`を返します。同じ非同期経路でエンコードも呼べます。
+
+```json
+{"id":"encode-123","op":"encode","mode":"FT8","call1":"CQ","call2":"K1ABC","report":"FN42","frequencyHz":1500}
+```
+
+結果は`pcmBase64`、`format: "s16le"`、`sampleRateHz: 12000`、`channels: 1`、
+`sampleCount: 180000`、`signalOffsetSamples: 6000`を含みます。15秒のスロット全体を返し、
+信号は先頭から0.5秒の位置にあります。WAVファイルではありません。
+そのまま`decode`へ渡せます。さらに0.5秒の無音を加えないでください。
+CQ・コールサインとグリッド・レポート・RR73など、既存の`encode_ft8`のメッセージ形式を
+使います。自由文と他モードは対象外です。音声の基準周波数は100〜2900 Hzです。
+`initialize`は対応操作とAPI版を返し、`dispose`はWorkerを終了します。
 
 - 入力は**12000 Hz・モノラル・符号付き16bitリトルエンディアンの生PCM**で最大17秒です。
   WAVヘッダーは含めません。他のレートはホスト側でアンチエイリアスフィルターを用いて
   変換します。処理完了時刻ではなく、音声取得スロットの開始時刻を渡します。
   復号はNormalのFT8単一パスです。
-- 同時要求は1件で、重複要求には`BUSY`を返します。ネイティブ側は30秒でタイムアウトし、
+- エンコードと復号を合わせて同時要求は1件で、重複要求には`BUSY`を返します。
+  ネイティブ側は30秒でタイムアウトし、
   遅れた結果を無視します。タイムアウト自体は同期WASM呼び出しを中断しません。
   再起動はクライアントをcloseして作り直します。Worker存続中はデコーダー状態を保持します。
 - Base64の符号化・コピーのコストがあります。ゼロコピーや転送性能を検証済みの
@@ -164,3 +220,9 @@ Web側の組立後、Nodeで通信経路を検証できます。
 ```sh
 node --test tests/wasm/native-bridge.test.mjs
 ```
+
+テストには、**実WASMのエンコード→PCM16→復号のラウンドトリップ**が含まれます。
+CQ・宛先付きグリッド・負のレポート・RR73を、iOS／Androidそれぞれのメッセージ入口から
+往復させ、元のメッセージとUTCスロット時刻を確認します。CIでは、配布用の
+`docs/mobile-wasm/v1-<ハッシュ>/`に対しても同じ往復テストを行い、SwiftとKotlinも
+コンパイルします。無線経路や実機音声デバイスを使った試験ではありません。

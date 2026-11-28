@@ -1,0 +1,21 @@
+{
+  "apiVersion": 1,
+  "modes": [
+    "FT8"
+  ],
+  "operations": [
+    "initialize",
+    "encode",
+    "decode",
+    "dispose"
+  ],
+  "buildId": "316f998fc219e1384448b3e4a7d43da72bfbf473de9b9635a35499ff12b7feaa",
+  "mfskCoreVersion": "0.16.2",
+  "license": "GPL-3.0-only",
+  "wasmSha256": "a08a3a09f6c4559662d04b053585db763572404c90971c4ff6f841ed68740a45",
+  "jsSha256": "13f5c84c9e9f511a9918eacc87f260476852d8f571efd9d5a5e62597f0e098d3",
+  "sourceRepository": "https://github.com/jl1nie/webft8",
+  "mfskCoreSource": "https://github.com/jl1nie/mfsk-core/tree/v0.16.2",
+  "endpoint": "./v1-316f998fc219e138/native-decoder.html",
+  "endpointURL": "https://jl1nie.github.io/webft8/mobile-wasm/v1-316f998fc219e138/native-decoder.html"
+}

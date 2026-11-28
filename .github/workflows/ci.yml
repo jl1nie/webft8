@@ -65,9 +65,14 @@ jobs:
       - name: exercise generated ft8-web bindings
         run: node --test tests/wasm/decoder.test.mjs
       - name: assemble native-call reference endpoint
-        run: bash examples/mobile-wasm/build-web.sh
+        run: bash examples/mobile-wasm/build-web.sh --pages
       - name: exercise native-call reference protocol
         run: node --test tests/wasm/native-bridge.test.mjs
+      - name: round trip the GitHub Pages distribution
+        run: |
+          WEBFT8_REFERENCE_DIR="$PWD/docs/mobile-wasm/$(node -p "JSON.parse(require('fs').readFileSync('docs/mobile-wasm/index.json', 'utf8')).endpoint.slice(2).split('/')[0]")"
+          export WEBFT8_REFERENCE_DIR
+          node --test tests/wasm/native-bridge.test.mjs
       - name: build uvpacket-web
         run: cargo build -p uvpacket-web --target wasm32-unknown-unknown --release
 

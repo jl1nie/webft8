@@ -19,6 +19,12 @@ public final class WebFt8Decoder: NSObject, WKScriptMessageHandler, WKNavigation
         public let slotStartUnixMs: Int64
         public let messages: [Message]
     }
+    public struct EncodedAudio {
+        public let pcm16LE: Data
+        public let sampleRateHz: Int
+        public let sampleCount: Int
+        public let signalOffsetSamples: Int
+    }
     private struct Reply: Decodable {
         struct Failure: Decodable { let code: String; let message: String }
         let id: String?
@@ -27,6 +33,13 @@ public final class WebFt8Decoder: NSObject, WKScriptMessageHandler, WKNavigation
         let ok: Bool?
         let slotStartUnixMs: Int64?
         let messages: [Message]?
+        let mode: String?
+        let sampleRateHz: Int?
+        let channels: Int?
+        let format: String?
+        let sampleCount: Int?
+        let signalOffsetSamples: Int?
+        let pcmBase64: String?
         let error: Failure?
     }
     public enum ClientError: Error {
@@ -39,7 +52,7 @@ public final class WebFt8Decoder: NSObject, WKScriptMessageHandler, WKNavigation
     private let webView: WKWebView
     private var ready = false
     private var closed = false
-    private var pending: (id: String, slot: Int64, completion: (Result<DecodeResult, Error>) -> Void)?
+    private var pending: (id: String, completion: (Result<Reply, Error>) -> Void)?
     private var readyTimeout: Task<Void, Never>?
     private var decodeTimeout: Task<Void, Never>?
 
@@ -67,27 +80,62 @@ public final class WebFt8Decoder: NSObject, WKScriptMessageHandler, WKNavigation
     /// Retain this client in the existing view controller. Call on the main actor.
     public func decode(pcm16LE: Data, slotStartUnixMs: Int64,
                        completion: @escaping (Result<DecodeResult, Error>) -> Void) {
-        guard !closed else { completion(.failure(ClientError.closed)); return }
-        guard ready else { completion(.failure(ClientError.notReady)); return }
-        guard pending == nil else { completion(.failure(ClientError.busy)); return }
         guard !pcm16LE.isEmpty, pcm16LE.count % 2 == 0, pcm16LE.count <= 12_000 * 17 * 2,
               slotStartUnixMs >= 0, slotStartUnixMs <= 9_007_199_254_740_991 else {
             completion(.failure(ClientError.invalidAudio)); return
         }
-        let id = UUID().uuidString
-        let request: [String: Any] = ["id": id, "op": "decode", "mode": "FT8",
+        let request: [String: Any] = ["op": "decode", "mode": "FT8",
             "sampleRateHz": 12_000, "channels": 1, "format": "s16le",
             "slotStartUnixMs": slotStartUnixMs, "pcmBase64": pcm16LE.base64EncodedString()]
+        send(request) { result in
+            completion(result.flatMap { reply in
+                guard reply.slotStartUnixMs == slotStartUnixMs, let messages = reply.messages else {
+                    return .failure(ClientError.invalidReply)
+                }
+                return .success(DecodeResult(slotStartUnixMs: slotStartUnixMs, messages: messages))
+            })
+        }
+    }
+
+    /// Generate a full 15-second PCM slot. Does not play audio or operate PTT.
+    public func encode(call1: String, call2: String, report: String, frequencyHz: Double = 1500,
+                       completion: @escaping (Result<EncodedAudio, Error>) -> Void) {
+        guard [call1, call2, report].allSatisfy({ $0.count <= 32 }),
+              frequencyHz.isFinite, (100...2900).contains(frequencyHz) else {
+            completion(.failure(ClientError.invalidAudio)); return
+        }
+        send(["op": "encode", "mode": "FT8", "call1": call1, "call2": call2,
+              "report": report, "frequencyHz": frequencyHz]) { result in
+            completion(result.flatMap { reply in
+                guard reply.mode == "FT8", reply.sampleRateHz == 12_000, reply.channels == 1,
+                      reply.format == "s16le", reply.sampleCount == 180_000, reply.signalOffsetSamples == 6000,
+                      let base64 = reply.pcmBase64, base64.count <= 480_000,
+                      let data = Data(base64Encoded: base64), data.count == 360_000 else {
+                    return .failure(ClientError.invalidReply)
+                }
+                return .success(EncodedAudio(pcm16LE: data, sampleRateHz: 12_000,
+                                            sampleCount: 180_000, signalOffsetSamples: 6000))
+            })
+        }
+    }
+
+    private func send(_ fields: [String: Any], completion: @escaping (Result<Reply, Error>) -> Void) {
+        guard !closed else { completion(.failure(ClientError.closed)); return }
+        guard ready else { completion(.failure(ClientError.notReady)); return }
+        guard pending == nil else { completion(.failure(ClientError.busy)); return }
+        let id = UUID().uuidString
+        var request = fields
+        request["id"] = id
         do {
             let data = try JSONSerialization.data(withJSONObject: request)
             let text = String(decoding: data, as: UTF8.self)
-            pending = (id, slotStartUnixMs, completion)
+            pending = (id, completion)
             decodeTimeout = Task { [weak self] in
                 do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch { return }
                 self?.finish(id: id, result: .failure(ClientError.timeout))
             }
             Task { [weak self] in
-                guard let self else { return }
+                guard let self, !self.closed, self.pending?.id == id else { return }
                 do {
                     // Pass JSON as a string argument; never interpolate it into JS source.
                     _ = try await self.webView.callAsyncJavaScript(
@@ -98,7 +146,7 @@ public final class WebFt8Decoder: NSObject, WKScriptMessageHandler, WKNavigation
         } catch { completion(.failure(error)) }
     }
 
-    private func finish(id: String, result: Result<DecodeResult, Error>) {
+    private func finish(id: String, result: Result<Reply, Error>) {
         guard let current = pending, current.id == id else { return }
         pending = nil
         decodeTimeout?.cancel()
@@ -124,10 +172,9 @@ public final class WebFt8Decoder: NSObject, WKScriptMessageHandler, WKNavigation
                 let error = ClientError.backend(reply.error?.message ?? "Decoder initialization failed")
                 if let id = pending?.id { finish(id: id, result: .failure(error)) }
                 onError?(error)
-            } else if let id = reply.id, let current = pending, current.id == id {
-                if reply.ok == true, let slot = reply.slotStartUnixMs, slot == current.slot,
-                   let messages = reply.messages {
-                    finish(id: id, result: .success(DecodeResult(slotStartUnixMs: slot, messages: messages)))
+            } else if let id = reply.id, pending?.id == id {
+                if reply.ok == true {
+                    finish(id: id, result: .success(reply))
                 } else {
                     finish(id: id, result: .failure(ClientError.backend(reply.error?.message ?? "Invalid decoder reply")))
                 }

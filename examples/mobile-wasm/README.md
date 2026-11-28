@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# Calling the WASM decoder from an existing mobile app
+# Calling the WASM encoder/decoder from an existing mobile app
 
 [日本語](README.ja.md)
 
@@ -15,7 +15,8 @@ Non-visible WebView → headless page → Worker → WebFT8 WASM
 ```
 
 The supplied code processes audio locally; HTTP acquires the web assets.
-The initial scope is **FT8 reception while the host app is in the foreground**.
+The scope is **FT8 PCM generation and decoding while the host app is in the foreground**.
+Encoding returns audio samples; playback, UTC scheduling and PTT belong to the host.
 
 ## License boundary and disclaimer
 
@@ -37,7 +38,7 @@ and applicable store rules need their own assessment
 The existing PWA is not relicensed. Its main page still imports TX waveform
 functions directly. An independently distributed frontend would need to
 move those calls behind its chosen engine boundary too. This reference
-implements reception only.
+demonstrates both encoding and decoding behind that boundary.
 
 ## Assemble and host the GPL endpoint
 
@@ -45,15 +46,37 @@ From the repository root:
 
 ```sh
 wasm-pack build --target web --release ft8-web
-bash examples/mobile-wasm/build-web.sh
+bash examples/mobile-wasm/build-web.sh --pages
 ```
 
 Publish **all files** in `examples/mobile-wasm/dist/` together on a controlled
 HTTPS origin. Provide corresponding source, build information, licenses,
 and notices as required by the GPL. Supply the resulting
 `https://YOUR_HOST/native-decoder.html` URL to each native client.
-The generated JS and WASM must come from the same build. The script only
-assembles local files; it does not upload them or change the live PWA.
+The generated JS and WASM must come from the same build. Node.js 22+ is
+needed for packaging. Without `--pages`, only the standalone `dist/` is assembled.
+
+### Distribution from our github.io site
+
+The same static endpoint can be served by the existing GitHub Pages site;
+it needs no server API, CORS exception, COOP/COEP headers or installed PWA.
+`--pages` also writes a complete snapshot to
+`docs/mobile-wasm/v1-<content hash>/`, plus `docs/mobile-wasm/index.json`.
+The manifest contains `endpointURL`, supported operations, the mfsk-core
+version, JS/WASM SHA-256 digests and source/license links. Each snapshot
+includes `LICENSE`, `SOURCE.md` and its own matching JS/WASM pair.
+
+**After these changes reach the existing Pages publishing branch**, the catalog is:
+
+```text
+https://jl1nie.github.io/webft8/mobile-wasm/index.json
+```
+
+Read its `endpointURL` and pin that complete HTTPS URL in the native client.
+Do not pass the catalog URL to the WebView. Existing snapshot directories
+are retained; a new build gets a new URL. `deploy.sh` and the pre-commit
+hook regenerate/stage this distribution with the PWA assets.
+Preparing a snapshot does not upload it or publish an unmerged PR.
 
 ## Swift / iOS 17+
 
@@ -77,6 +100,18 @@ func decodeCapturedSlot(pcm16LE: Data, slotStartUnixMs: Int64) {
         switch result {
         case .success(let slot):
             print(slot.slotStartUnixMs, slot.messages.map(\.message)) // Existing GUI/log.
+        case .failure(let error): print(error)
+        }
+    }
+}
+
+// Reference loopback only: no speaker, microphone or radio is used.
+func roundTripForReference(slotStartUnixMs: Int64) {
+    guard let decoder else { return }
+    decoder.encode(call1: "CQ", call2: "K1ABC", report: "FN42") { [weak decoder] result in
+        switch result {
+        case .success(let audio):
+            decoder?.decode(pcm16LE: audio.pcm16LE, slotStartUnixMs: slotStartUnixMs) { print($0) }
         case .failure(let error): print(error)
         }
     }
@@ -129,6 +164,16 @@ fun decodeCapturedSlot(pcm16LE: ByteArray, slotStartUnixMs: Long) {
     }
 }
 
+// Reference loopback only; no audio device or PTT is operated.
+fun roundTripForReference(slotStartUnixMs: Long) {
+    val client = decoder ?: return
+    client.encode("CQ", "K1ABC", "FN42") { encoded ->
+        encoded.onSuccess { audio ->
+            client.decode(audio.pcm16LE, slotStartUnixMs) { result -> println(result) }
+        }.onFailure { error -> android.util.Log.e("decoder", "Encode failed", error) }
+    }
+}
+
 fun endDecoderSession() {
     decoder?.close()
     decoder = null
@@ -149,14 +194,26 @@ after WASM initialization. A decode request is:
 ```
 
 Replies echo `id` and `slotStartUnixMs`, with `ok: true` and `messages`, or
-`ok: false` and `error: {code, message}`. `initialize` reports the reference
-protocol, and `dispose` terminates the Worker.
+`ok: false` and `error: {code, message}`. Encoding uses the same asynchronous bridge:
+
+```json
+{"id":"encode-123","op":"encode","mode":"FT8","call1":"CQ","call2":"K1ABC","report":"FN42","frequencyHz":1500}
+```
+
+The encode reply contains `pcmBase64`, `format: "s16le"`, `sampleRateHz: 12000`,
+`channels: 1`, `sampleCount: 180000`, and `signalOffsetSamples: 6000`.
+It is a full 15-second slot with the waveform at +0.5 seconds, not a WAV file.
+Pass it unchanged to `decode`, without adding another timing offset.
+Supported packed-message fields follow the existing `encode_ft8(call1, call2, report)`
+binding, e.g. CQ, callsigns with a grid, reports and RR73. Free text/other
+modes are outside this reference. Audio base frequency is 100–2900 Hz.
+`initialize` reports operations/version, and `dispose` terminates the Worker.
 
 - Input is **raw signed PCM16 little endian, mono, 12000 Hz**, at most 17
   seconds. Strip WAV headers. Resample other rates with an anti-aliasing
   filter in the host audio pipeline. Timestamp capture, not completion.
   Decoding is Normal, single-pass FT8.
-- One request may be in flight; concurrent requests receive `BUSY`.
+- One encode or decode request may be in flight; concurrent requests receive `BUSY`.
   Native clients time out after 30 seconds and ignore late replies. A
   timeout does not interrupt a synchronous WASM call; close/recreate the
   client to restart it. State persists while the Worker lives.
@@ -174,3 +231,10 @@ After assembling the endpoint, run its transport tests with:
 ```sh
 node --test tests/wasm/native-bridge.test.mjs
 ```
+
+The tests include **real-WASM encode → PCM16 → decode round trips** for CQ,
+directed grid, negative report and RR73, through both native message entry
+paths, while preserving the UTC slot timestamp. CI repeats this suite on
+the actual `docs/mobile-wasm/v1-<hash>/` distribution, as well as compiling
+Swift for iOS and the Kotlin library. These are software loopbacks, not RF
+or device audio tests.

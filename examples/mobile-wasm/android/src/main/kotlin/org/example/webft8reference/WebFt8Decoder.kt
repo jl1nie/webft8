@@ -24,14 +24,16 @@ class WebFt8Decoder(context: Context, private val endpoint: Uri) {
     data class Message(val text: String, val frequencyHz: Double, val dtSeconds: Double,
                        val snrDb: Double, val hardErrors: Long, val pass: Int)
     data class DecodeResult(val slotStartUnixMs: Long, val messages: List<Message>)
+    data class EncodedAudio(val pcm16LE: ByteArray, val sampleRateHz: Int,
+                            val sampleCount: Int, val signalOffsetSamples: Int)
     var onReady: () -> Unit = {}
     var onError: (Throwable) -> Unit = {}
     private val handler = Handler(Looper.getMainLooper())
     private val webView: WebView
     private var replyProxy: JavaScriptReplyProxy? = null
     private var closed = false
-    private data class Pending(val id: String, val slot: Long,
-                               val completion: (Result<DecodeResult>) -> Unit, val timeout: Runnable)
+    private data class Pending(val id: String,
+                               val completion: (Result<JSONObject>) -> Unit, val timeout: Runnable)
     private var pending: Pending? = null
     private val readyTimeout = Runnable { if (!closed && replyProxy == null) onError(IllegalStateException("Decoder loading timed out")) }
 
@@ -72,22 +74,63 @@ class WebFt8Decoder(context: Context, private val endpoint: Uri) {
     /** Raw mono 12000 Hz s16le PCM for one UTC slot, not a WAV file. */
     fun decode(pcm16LE: ByteArray, slotStartUnixMs: Long, completion: (Result<DecodeResult>) -> Unit) {
         checkMainThread()
-        val proxy = replyProxy
-        if (closed || proxy == null || pending != null) {
-            completion(Result.failure(IllegalStateException("Decoder is closed, not ready, or busy")))
-            return
-        }
         if (pcm16LE.isEmpty() || pcm16LE.size % 2 != 0 || pcm16LE.size > 12_000 * 17 * 2 ||
             slotStartUnixMs !in 0L..9_007_199_254_740_991L) {
             completion(Result.failure(IllegalArgumentException("Invalid PCM or UTC slot start")))
             return
         }
-        val id = UUID.randomUUID().toString()
-        val request = JSONObject().put("id", id).put("op", "decode").put("mode", "FT8")
+        val request = JSONObject().put("op", "decode").put("mode", "FT8")
             .put("sampleRateHz", 12_000).put("channels", 1).put("format", "s16le")
             .put("slotStartUnixMs", slotStartUnixMs).put("pcmBase64", Base64.encodeToString(pcm16LE, Base64.NO_WRAP))
+        send(request) { result ->
+            completion(result.mapCatching { reply ->
+                val slot = reply.getLong("slotStartUnixMs")
+                check(slot == slotStartUnixMs) { "Reply belongs to another capture slot" }
+                val rows = reply.getJSONArray("messages")
+                val messages = (0 until rows.length()).map { index ->
+                    val row = rows.getJSONObject(index)
+                    Message(row.getString("message"), row.getDouble("freq_hz"), row.getDouble("dt_sec"),
+                        row.getDouble("snr_db"), row.getLong("hard_errors"), row.getInt("pass"))
+                }
+                DecodeResult(slot, messages)
+            })
+        }
+    }
+
+    /** Generate a full 15-second PCM slot. Does not play audio or operate PTT. */
+    fun encode(call1: String, call2: String, report: String, frequencyHz: Double = 1500.0,
+               completion: (Result<EncodedAudio>) -> Unit) {
+        checkMainThread()
+        if (listOf(call1, call2, report).any { it.length > 32 } ||
+            !frequencyHz.isFinite() || frequencyHz !in 100.0..2900.0) {
+            completion(Result.failure(IllegalArgumentException("Invalid FT8 fields or audio frequency")))
+            return
+        }
+        send(JSONObject().put("op", "encode").put("mode", "FT8").put("call1", call1)
+            .put("call2", call2).put("report", report).put("frequencyHz", frequencyHz)) { result ->
+            completion(result.mapCatching { reply ->
+                check(reply.getString("mode") == "FT8" && reply.getInt("sampleRateHz") == 12_000 &&
+                    reply.getInt("channels") == 1 && reply.getString("format") == "s16le" &&
+                    reply.getInt("sampleCount") == 180_000 && reply.getInt("signalOffsetSamples") == 6000)
+                val base64 = reply.getString("pcmBase64")
+                check(base64.length <= 480_000)
+                val bytes = Base64.decode(base64, Base64.NO_WRAP)
+                check(bytes.size == 360_000)
+                EncodedAudio(bytes, 12_000, 180_000, 6000)
+            })
+        }
+    }
+
+    private fun send(request: JSONObject, completion: (Result<JSONObject>) -> Unit) {
+        val proxy = replyProxy
+        if (closed || proxy == null || pending != null) {
+            completion(Result.failure(IllegalStateException("Decoder is closed, not ready, or busy")))
+            return
+        }
+        val id = UUID.randomUUID().toString()
+        request.put("id", id)
         val timeout = Runnable { finish(id, Result.failure(IllegalStateException("Decoder request timed out"))) }
-        pending = Pending(id, slotStartUnixMs, completion, timeout)
+        pending = Pending(id, completion, timeout)
         handler.postDelayed(timeout, 30_000)
         try { proxy.postMessage(request.toString()) }
         catch (error: Exception) { finish(id, Result.failure(error)) }
@@ -115,15 +158,7 @@ class WebFt8Decoder(context: Context, private val endpoint: Uri) {
                     if (reply.optString("id") != current.id) return // Ignore late replies after a timeout.
                     val result = runCatching {
                         check(reply.optBoolean("ok")) { reply.optJSONObject("error")?.optString("message") ?: "Decoder error" }
-                        val slot = reply.getLong("slotStartUnixMs")
-                        check(slot == current.slot) { "Reply belongs to another capture slot" }
-                        val rows = reply.getJSONArray("messages")
-                        val messages = (0 until rows.length()).map { index ->
-                            val row = rows.getJSONObject(index)
-                            Message(row.getString("message"), row.getDouble("freq_hz"), row.getDouble("dt_sec"),
-                                row.getDouble("snr_db"), row.getLong("hard_errors"), row.getInt("pass"))
-                        }
-                        DecodeResult(slot, messages)
+                        reply
                     }
                     finish(current.id, result)
                 }
@@ -134,7 +169,7 @@ class WebFt8Decoder(context: Context, private val endpoint: Uri) {
         }
     }
 
-    private fun finish(id: String, result: Result<DecodeResult>) {
+    private fun finish(id: String, result: Result<JSONObject>) {
         val current = pending ?: return
         if (current.id != id) return
         pending = null
