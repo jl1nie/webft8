@@ -64,6 +64,15 @@ jobs:
         run: wasm-pack build --target web --release ft8-web
       - name: exercise generated ft8-web bindings
         run: node --test tests/wasm/decoder.test.mjs
+      - name: assemble native-call reference endpoint
+        run: bash examples/mobile-wasm/build-web.sh --pages
+      - name: exercise native-call reference protocol
+        run: node --test tests/wasm/native-bridge.test.mjs
+      - name: round trip the GitHub Pages distribution
+        run: |
+          WEBFT8_REFERENCE_DIR="$PWD/docs/mobile-wasm/$(node -p "JSON.parse(require('fs').readFileSync('docs/mobile-wasm/index.json', 'utf8')).endpoint.slice(2).split('/')[0]")"
+          export WEBFT8_REFERENCE_DIR
+          node --test tests/wasm/native-bridge.test.mjs
       - name: build uvpacket-web
         run: cargo build -p uvpacket-web --target wasm32-unknown-unknown --release
 
@@ -81,3 +90,36 @@ jobs:
       # build; no Linux WebKit/ALSA development packages are needed here.
       - name: check desktop
         run: cargo check --manifest-path ft8-desktop/src-tauri/Cargo.toml
+
+  swift-reference:
+    name: Swift reference client
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: typecheck iOS WebKit client APIs
+        run: |
+          SAMPLE_IOS_SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          xcrun swiftc -swift-version 6 -typecheck -sdk "$SAMPLE_IOS_SDK" \
+            -target arm64-apple-ios17.0-simulator examples/mobile-wasm/ios/WebFt8Decoder.swift
+
+  android-reference:
+    name: Android reference client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: install reference compile SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: compile Kotlin transport library
+        working-directory: examples/mobile-wasm/android
+        run: gradle assembleDebug --no-daemon

@@ -17,3 +17,4 @@ for pat in docs/*.js docs/*.html docs/*.json docs/*.md docs/*.wasm docs/LICENSE 
            docs/uvpacket/*.json docs/uvpacket/*.wasm docs/uvpacket/LICENSE; do
   git add -f $pat 2>/dev/null || true
 done
+git add -f docs/mobile-wasm/

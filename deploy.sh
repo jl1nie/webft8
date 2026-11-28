@@ -70,6 +70,11 @@ rm -f "$DST"/*.bak
 
 echo "Deployed WebFT8 to docs/ (v$VERSION, wasm md5=${FT8_WASM_HASH:0:12}…)"
 
+# Keep the external native-call endpoint separate from the PWA GUI. Every
+# snapshot includes its own matching JS/WASM pair, GPL notice and source info.
+# Hash-addressed directories remain available to callers pinning an old URL.
+bash examples/mobile-wasm/build-web.sh --pages
+
 # ──────────────────────── uvpacket-web ──────────────────────────────────
 
 UV_SRC=uvpacket-web/www
