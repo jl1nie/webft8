@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use mfsk_core::ft8::Ft8;
-use mfsk_core::msg::decode_request::DecodeRequest;
+use mfsk_core::__internal::msg::decode_request::DecodeRequest;
 
 /// See ft8-web/src/lib.rs's doc comment above `thread_local!`: the
 /// 2026-07-26 depth-matrix investigation concluded FULL stays the default

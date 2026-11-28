@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use real_data::evaluate_real_data;
 use mfsk_core::ft8::Ft8;
 use mfsk_core::ft8::decode::{ApHint, DecodeResult, DecodeStrictness, EqMode};
-use mfsk_core::msg::decode_request::{DecodeRequest, SniperRequest};
+use mfsk_core::__internal::msg::decode_request::{DecodeRequest, SniperRequest};
 use simulator::{make_busy_band_scenario, build_cq_messages};
 
 /// The OSD setting WebFT8 actually ships — `osd: true` (`DecodeDepth::FULL`
@@ -220,7 +220,7 @@ fn run_ft4_snr_sweep() {
     use mfsk_core::ft4::Ft4;
     use mfsk_core::ft4::decode::ApHint;
     use mfsk_core::engine::equalize::EqMode;
-    use mfsk_core::msg::decode_request::DecodeRequest;
+    use mfsk_core::__internal::msg::decode_request::DecodeRequest;
     use mfsk_core::{MessageCodec, MessageFields};
 
     println!("\n=== FT4 synthetic SNR sweep (20 seeds/SNR) ===");
@@ -305,7 +305,7 @@ fn crowd_calls_grids() -> Vec<(&'static str, &'static str)> {
 ///   - Full-band decode: target is NOT decoded (ADC range dominated by crowd)
 ///   - Sniper decode (target ±250 Hz): target IS decoded (crowd outside BPF)
 fn run_busy_band_scenario() {
-    use mfsk_core::ft8::message::{pack77_type1, unpack77};
+    use mfsk_core::msg::wsjt77::{pack77_type1, unpack77};
 
     const TARGET_FREQ: f32 = 1000.0;
     const TARGET_SNR: f32 = -12.0;
@@ -386,7 +386,7 @@ fn run_busy_band_scenario() {
 ///   - Full-band (WSJT-X equivalent): target missed
 ///   - Sniper-mode (500 Hz BPF removes crowd): target decoded
 fn run_busy_band_hard_scenario() {
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
 
     const TARGET_FREQ: f32 = 1000.0;
     const TARGET_SNR: f32 = -14.0;  // 100% decode in BPF mode
@@ -682,7 +682,7 @@ fn run_sniper_story_scenario() {
 }
 
 fn pack77_test_type1(cq: &str, call: &str, grid: &str) -> [u8; 77] {
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
     pack77_type1(cq, call, grid).expect("failed to pack message")
 }
 // ────────────────────────────────────────────────────────────────────────────
@@ -700,7 +700,7 @@ fn pack77_test_type1(cq: &str, call: &str, grid: &str) -> [u8; 77] {
 /// * **Edge:**     target at the −3 dB point → significant amplitude loss +
 ///   phase distortion.  Without an equalizer, decode may fail at low SNR.
 fn run_bpf_scenarios() {
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
     use bpf::ButterworthBpf;
     use rayon::prelude::*;
 
@@ -854,7 +854,7 @@ fn run_bpf_scenarios() {
 /// Single-pass sniper: crowd masks the target.
 /// Subtract-pass: crowd is decoded & subtracted → target emerges.
 fn run_bpf_subtract_scenario() {
-    use mfsk_core::ft8::message::{pack77_type1, unpack77};
+    use mfsk_core::msg::wsjt77::{pack77_type1, unpack77};
     use bpf::ButterworthBpf;
 
     const TARGET_FREQ: f32 = 1000.0;
@@ -1068,7 +1068,7 @@ fn run_bpf_subtract_scenario() {
 /// Our sniper+EQ should decode the target from (2); WSJT-X should fail
 /// on (1) due to ADC saturation and may fail on (2) due to BPF edge distortion.
 fn run_wsjt_stress_test() {
-    use mfsk_core::ft8::message::{pack77_type1, unpack77};
+    use mfsk_core::msg::wsjt77::{pack77_type1, unpack77};
     use bpf::ButterworthBpf;
 
     // ── Parameters tuned at the sniper+EQ limit ─────────────────────────────
@@ -1268,7 +1268,7 @@ fn run_wsjt_stress_test() {
 fn run_speed_bench() {
     use std::time::Instant;
     use mfsk_core::ft8::decode::DecodeStrictness;
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
 
     const N_WARM: usize = 3;
     const N_MEASURE: usize = 10;
@@ -1394,7 +1394,7 @@ fn run_speed_bench() {
 /// `[1u8; MSG_BITS]`, which has no valid CRC and never decodes at any
 /// SNR — not diagnostic for a before/after comparison).
 fn run_quality_snr_sweep() {
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
 
     const N_SEEDS: u64 = 30;
     let msg = pack77_type1("CQ", "K1ABC", "FN42").expect("pack77_type1");
@@ -1434,7 +1434,7 @@ fn run_quality_snr_sweep() {
 fn run_busy_speed_bench() {
     use std::time::Instant;
     use mfsk_core::ft8::decode::DecodeStrictness;
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
 
     const N_WARM: usize = 2;
     const N_MEASURE: usize = 10;
@@ -1483,7 +1483,7 @@ fn run_busy_speed_bench() {
 /// Places a weak target at 1000 Hz (SNR = −5 dB) and a +40 dB interferer at
 /// 1200 Hz in the same frame.  Tests that the decoder recovers the target.
 fn run_interference_scenario() {
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
     use simulator::{SimConfig, SimSignal, make_interference_scenario};
 
     println!("=== Synthetic: +40 dB interferer @ 200 Hz offset ===");
@@ -1570,7 +1570,7 @@ fn run_interference_scenario() {
 /// 3. Write WAVs at the extreme limit for WSJT-X comparison
 fn run_extreme_sweep() {
     use mfsk_core::ft8::decode::{DecodeStrictness, EqMode, ApHint};
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
 
     let target_msg = pack77_type1("CQ", "3Y0Z", "JD34").unwrap();
     let ap = ApHint::new().with_call2("3Y0Z");
@@ -1669,7 +1669,7 @@ fn run_extreme_sweep() {
     // ── (3) Write extreme WAVs for WSJT-X comparison ────────────────────────
     // ── (3) QSO scenario sweep: test 77-bit AP with matching messages ──────
     {
-        use mfsk_core::ft8::message::pack77;
+        use mfsk_core::msg::wsjt77::pack77;
         println!("\n--- QSO scenario: BPF edge, EQ+AP ({N_SEEDS} seeds) ---");
         println!("  {:>6}  {:>12}  {:>12}  {:>12}", "SNR", "CQ(61bit)", "REPORT(61b)", "RR73(77bit)");
 
@@ -1841,7 +1841,7 @@ fn print_sweep_rows(rows: &[SweepRow]) {
 }
 
 fn sweep_ft8_scenario(name: &str, target_snr: f32, interferer_snr: f32, seed: u64, quantise_agc: bool) {
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
 
     println!("=== {name} ===");
     const TARGET_FREQ: f32 = 1000.0;
@@ -1918,7 +1918,7 @@ fn sweep_real_wav(name: &str) {
             }
             let results = req.decode().results;
             let ms = t0.elapsed().as_secs_f64() * 1000.0;
-            let texts: Vec<String> = results.iter().filter_map(|r| mfsk_core::ft8::message::unpack77(r.message77())).collect();
+            let texts: Vec<String> = results.iter().filter_map(|r| mfsk_core::msg::wsjt77::unpack77(r.message77())).collect();
             let has_lz1jz = texts.iter().any(|t| t.contains("LZ1JZ"));
             let has_jh1hhc = texts.iter().any(|t| t.contains("JH1HHC"));
             let marker = if has_lz1jz && has_jh1hhc { "both" } else if has_lz1jz { "LZ1JZ" } else if has_jh1hhc { "JH1HHC" } else { "-" };
@@ -2038,7 +2038,7 @@ const FAST_SIC_VARIANTS_FT4: [SicVariant; 4] =
     [SicVariant::Off, SicVariant::Rounds(1), SicVariant::Rounds(2), SicVariant::Rounds3];
 
 fn sweep_ft8_scenario_sic_variants(name: &str, target_snr: f32, interferer_snr: f32, seed: u64, quantise_agc: bool) {
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
 
     println!("=== {name} (Strict strictness, SIC variants) ===");
     const TARGET_FREQ: f32 = 1000.0;
@@ -2118,7 +2118,7 @@ fn sweep_real_wav_sic_variants(name: &str) {
         };
         let results = req.decode().results;
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
-        let texts: Vec<String> = results.iter().filter_map(|r| mfsk_core::ft8::message::unpack77(r.message77())).collect();
+        let texts: Vec<String> = results.iter().filter_map(|r| mfsk_core::msg::wsjt77::unpack77(r.message77())).collect();
         let has_lz1jz = texts.iter().any(|t| t.contains("LZ1JZ"));
         let has_jh1hhc = texts.iter().any(|t| t.contains("JH1HHC"));
         let marker = if has_lz1jz && has_jh1hhc { "both" } else if has_lz1jz { "LZ1JZ" } else if has_jh1hhc { "JH1HHC" } else { "-" };
@@ -2241,7 +2241,7 @@ fn verify_qso3_busy_sic_rounds_at(strictness: Option<DecodeStrictness>) {
         let results = req.decode().results;
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         let texts: Vec<String> = results.iter()
-            .filter_map(|r| mfsk_core::ft8::message::unpack77(r.message77()))
+            .filter_map(|r| mfsk_core::msg::wsjt77::unpack77(r.message77()))
             .collect();
         let new: Vec<&String> = texts.iter().filter(|t| !prev_texts.contains(t)).collect();
         println!(
@@ -2262,7 +2262,7 @@ fn verify_qso3_busy_sic_rounds_at(strictness: Option<DecodeStrictness>) {
 /// too strong to exercise `osd_score_min`/`osd_max_errors` at all, hence the
 /// flat results across strictness levels there.
 fn sweep_ft8_marginal_snr() {
-    use mfsk_core::ft8::message::pack77_type1;
+    use mfsk_core::msg::wsjt77::pack77_type1;
 
     const N_SEEDS: u64 = 30;
     let msg = pack77_type1("CQ", "K1ABC", "FN42").expect("pack77_type1");

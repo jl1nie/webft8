@@ -14,7 +14,7 @@
 use std::f32::consts::PI;
 use std::path::Path;
 
-use mfsk_core::ft8::message::pack77_type1;
+use mfsk_core::msg::wsjt77::pack77_type1;
 use mfsk_core::ft8::params::MSG_BITS;
 use mfsk_core::Ft8;
 use mfsk_core::engine::tx::{message_to_tones, synthesize};
@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn snr_sweep() {
         use mfsk_core::ft8::Ft8;
-        use mfsk_core::msg::decode_request::SniperRequest;
+        use mfsk_core::__internal::msg::decode_request::SniperRequest;
         // See ft8-web/src/lib.rs's doc comment above `thread_local!`: the
         // 2026-07-26 depth-matrix investigation concluded FULL stays
         // the default (Minimal was worse on a dense scenario) —
@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn weak_signal_roundtrip() {
         use mfsk_core::ft8::Ft8;
-        use mfsk_core::msg::decode_request::DecodeRequest;
+        use mfsk_core::__internal::msg::decode_request::DecodeRequest;
 
         // Generate a signal at SNR = +10 dB; should decode easily.
         let msg = pack77_type1("CQ", "K1ABC", "FN42").expect("pack77_type1");

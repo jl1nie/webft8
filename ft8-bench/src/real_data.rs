@@ -7,8 +7,8 @@ use std::path::Path;
 
 use mfsk_core::ft8::Ft8;
 use mfsk_core::ft8::decode::{DecodeResult, DecodeStrictness};
-use mfsk_core::ft8::message::unpack77;
-use mfsk_core::msg::decode_request::DecodeRequest;
+use mfsk_core::msg::wsjt77::unpack77;
+use mfsk_core::__internal::msg::decode_request::DecodeRequest;
 
 /// See `ft8-web/src/lib.rs`'s doc comment above `thread_local!`: the
 /// 2026-07-26 depth-matrix investigation concluded `Full` should stay
@@ -142,7 +142,7 @@ pub fn evaluate_real_data(wav_path: &Path) -> Result<RealDataReport, String> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use mfsk_core::ft8::message::unpack77;
+    use mfsk_core::msg::wsjt77::unpack77;
 
     /// Verify the decoder against a real WSJT-X recording.
     ///

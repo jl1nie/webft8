@@ -36,6 +36,7 @@ rm -rf "$FT8_PKG"
 
 echo "Building ft8-web WASM…"
 wasm-pack build --target web --out-dir pkg ft8-web
+cp LICENSE "$FT8_PKG/LICENSE"
 
 # Copy all JS and HTML, then drop the freshly-built WASM artefacts at
 # the docs/ root so the import-path rewrite below resolves to them.
@@ -46,6 +47,8 @@ for f in "$SRC"/*.js "$SRC"/*.html "$SRC"/*.json; do
 done
 cp "$FT8_PKG"/ft8_web.js "$DST"/
 cp "$FT8_PKG"/ft8_web_bg.wasm "$DST"/
+cp "$FT8_PKG"/package.json "$DST"/
+cp "$FT8_PKG"/LICENSE "$DST"/
 
 # Rewrite WASM import path: ../pkg/ft8_web.js → ./ft8_web.js (all JS files)
 sed -i.bak "s|from '../pkg/ft8_web.js'|from './ft8_web.js'|g" "$DST/app.js"
@@ -100,6 +103,7 @@ rm -rf uvpacket-web/pkg
 
 echo "Building uvpacket-web WASM…"
 wasm-pack build --target web --out-dir pkg uvpacket-web
+cp LICENSE "$UV_PKG/LICENSE"
 
 # Copy JS/HTML and the wasm-pack output into docs/uvpacket/.
 for f in "$UV_SRC"/*.js "$UV_SRC"/*.html "$UV_SRC"/*.json; do
@@ -109,6 +113,8 @@ for f in "$UV_SRC"/*.js "$UV_SRC"/*.html "$UV_SRC"/*.json; do
 done
 cp "$UV_PKG"/uvpacket_web.js "$UV_DST"/
 cp "$UV_PKG"/uvpacket_web_bg.wasm "$UV_DST"/
+cp "$UV_PKG"/package.json "$UV_DST"/
+cp "$UV_PKG"/LICENSE "$UV_DST"/
 
 # Inject version into app.js.
 sed -i.bak "s|APP_VERSION = '__VERSION__'|APP_VERSION = '$UV_VERSION'|" "$UV_DST/app.js"
