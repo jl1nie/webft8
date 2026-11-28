@@ -1,6 +1,6 @@
-use mfsk_core::decoder::{default_params, Decoder, Depth, Ft8Extras, Ft8Strategy, Row, SlotInput, Sniper, Tuning};
+use mfsk_core::decoder::{default_params, Decoder, Depth, Ft8Extras, Ft8Strategy, Row, SlotInput, Sniper};
 use mfsk_core::engine::equalize::EqMode;
-use mfsk_core::engine::pipeline::DecodeStrictness;
+use mfsk_core::engine::frame::DecodeStrictness;
 use mfsk_core::engine::tx::{message_to_tones, synthesize};
 use mfsk_core::msg::ApHint;
 use mfsk_core::{Ft8, Mode};
@@ -9,8 +9,9 @@ use std::sync::Mutex;
 
 // mfsk-core 0.13's `Decoder<Ft8>` owns the callsign hash table and the
 // plausibility filter, so the hand-rolled registration this file used to do is
-// gone. There is no staged API: "subtract" is one `SicEarly` decode, which
-// already contains what a first single pass would find. `osd: true` stays on
+// gone. The existing "subtract" command remains one whole-slot `SicEarly`
+// decode, which already contains what a first single pass would find;
+// the newer within-period decode_prefix API is not used here. `osd: true` stays on
 // unconditionally — it is the axis that actually buys recall (see ft8-web).
 
 /// Decoded message returned to frontend
@@ -54,19 +55,16 @@ impl DecoderState {
             p = p.rx_freq(t);
         }
         *d.params_mut() = p;
-        *d.extras_mut() = Ft8Extras {
-            tuning: Tuning {
-                sync_min: Some(sync_min),
-                max_cand: Some(max_cand),
-                osd: Some(true),
-                strictness: Some(strictness),
-                strategy: Some(strategy),
-            },
-            ap_hint,
-            eq,
-            sniper: sniper.map(|_| Sniper::default()),
-            ..Ft8Extras::default()
-        };
+        let mut extras = Ft8Extras::default();
+        extras.tuning.sync_min = Some(sync_min);
+        extras.tuning.max_cand = Some(max_cand);
+        extras.tuning.osd = Some(true);
+        extras.tuning.strictness = Some(strictness);
+        extras.tuning.strategy = Some(strategy);
+        extras.ap_hint = ap_hint;
+        extras.eq = eq;
+        extras.sniper = sniper.map(|_| Sniper::default());
+        *d.extras_mut() = extras;
         let mut seen = std::collections::HashSet::new();
         d.decode(&SlotInput::i16(audio))
             .rows
@@ -82,7 +80,8 @@ fn to_message<R>(r: &Row<R>) -> DecodedMessage {
         freq_hz: r.decoded.freq_hz,
         dt_sec: r.decoded.dt_sec,
         snr_db: r.decoded.snr_db,
-        hard_errors: r.detail.hard_errors,
+        // Preserve the numeric frontend field when the engine has no metric.
+        hard_errors: r.detail.hard_errors.unwrap_or(0),
         pass: r.detail.pass,
         message: r.decoded.text.clone(),
     }

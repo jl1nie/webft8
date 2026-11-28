@@ -1,14 +1,14 @@
 use wasm_bindgen::prelude::*;
 use mfsk_core::decoder::{
     default_params, Decoder, Depth, Fst4Extras, Fst4Strategy, Ft4Extras, Ft4Strategy, Ft8Extras,
-    Ft8Strategy, Q65Extras, SearchTuning, SlotInput, Sniper, Tuning,
+    Ft8Strategy, Q65Extras, SearchTuning, SlotInput, Sniper,
 };
 use mfsk_core::engine::equalize::EqMode;
-use mfsk_core::engine::pipeline::DecodeStrictness;
+use mfsk_core::engine::frame::DecodeStrictness;
 use mfsk_core::engine::sync::bootstrap_dt_median;
 use mfsk_core::engine::tx::{message_to_tones, synthesize, FskWaveform};
 use mfsk_core::ft8::decode_block::{coarse_sync, compute_spectrogram};
-use mfsk_core::ft8::resample::{resample_f32_to_12k, resample_to_12k};
+use mfsk_core::engine::dsp::resample::{resample_f32_to_12k, resample_to_12k};
 use mfsk_core::msg::ApHint;
 use mfsk_core::{Ft4, Ft8, Mode};
 use js_sys::Function;
@@ -21,11 +21,12 @@ use std::sync::Mutex;
 // persistent `Decoder<P>` per mode. Everything the old thread_locals did by
 // hand now lives inside it: the callsign hash table (learned from every
 // decode, so `register_callsigns` is gone), and the plausibility filter
-// (`MessageFilter::Default`). There is no staged/early-decode entry point and
-// no `known`/`fft_cache` hand-off, so the FT8 Phase 1 / Phase 2 split below is
-// rebuilt on `decode_with`'s per-row callback instead: Phase 1 is a cheap
+// (`MessageFilter::Default`). The existing FT8 Phase 1 / Phase 2 frontend
+// contract keeps its whole-slot passes on `decode_with`: Phase 1 is a cheap
 // single pass whose rows stream out as they are found; Phase 2 is the SIC
 // decode, which re-finds those strong rows and streams only the new ones.
+// mfsk-core 0.16 also has decode_prefix for within-period checkpoints; that
+// is a separate integration, not a replacement for this whole-slot contract.
 //
 // `osd: true` is set explicitly everywhere — disabling it cost real recall in
 // every scenario measured (see the 2026-07-26 depth-matrix notes in git
@@ -104,7 +105,8 @@ fn row_to_decoded<R>(r: &mfsk_core::decoder::Row<R>) -> DecodedMessage {
         freq_hz: r.decoded.freq_hz,
         dt_sec: r.decoded.dt_sec,
         snr_db: r.decoded.snr_db,
-        hard_errors: r.detail.hard_errors,
+        // Preserve the numeric JS field when the engine has no hard-error metric.
+        hard_errors: r.detail.hard_errors.unwrap_or(0),
         pass: r.detail.pass,
         message: r.decoded.text.clone(),
     }
@@ -221,19 +223,16 @@ fn ft8_decode(audio: &Audio, cfg: Ft8Run, skip: &HashSet<String>, cb: Option<&Js
             p = p.rx_freq(t);
         }
         *d.params_mut() = p;
-        *d.extras_mut() = Ft8Extras {
-            tuning: Tuning {
-                sync_min: Some(cfg.sync_min),
-                max_cand: Some(cfg.max_cand),
-                osd: Some(true),
-                strictness: Some(cfg.strictness),
-                strategy: Some(cfg.strategy),
-            },
-            ap_hint: cfg.ap_hint,
-            eq: cfg.eq,
-            sniper: cfg.sniper.map(|_| Sniper::default()),
-            ..Ft8Extras::default()
-        };
+        let mut extras = Ft8Extras::default();
+        extras.tuning.sync_min = Some(cfg.sync_min);
+        extras.tuning.max_cand = Some(cfg.max_cand);
+        extras.tuning.osd = Some(true);
+        extras.tuning.strictness = Some(cfg.strictness);
+        extras.tuning.strategy = Some(cfg.strategy);
+        extras.ap_hint = cfg.ap_hint;
+        extras.eq = cfg.eq;
+        extras.sniper = cfg.sniper.map(|_| Sniper::default());
+        *d.extras_mut() = extras;
         run(&mut d, audio, skip, cb)
     })
 }
@@ -382,7 +381,7 @@ fn encode_wave<P: FskWaveform + mfsk_core::engine::Protocol>(msg77: &[u8; 77], f
 //
 // Phase 1 is a single pass; its rows stream out as found and their texts are
 // remembered. Phase 2 re-decodes the same audio with SIC and delivers only
-// what Phase 1 did not. (mfsk-core 0.13 has no staged API to resume from.)
+// what Phase 1 did not. Within-period decode_prefix is not used here.
 // ──────────────────────────────────────────────────────────────────────────
 
 fn phase1(audio: Audio, cb: Option<&JsCallbackSync>) -> Vec<DecodedMessage> {
@@ -471,18 +470,15 @@ fn ft4_decode(
             p = p.rx_freq(f);
         }
         *d.params_mut() = p;
-        *d.extras_mut() = Ft4Extras {
-            tuning: Tuning {
-                sync_min: Some(1.2),
-                max_cand: Some(max_cand),
-                osd: Some(true),
-                strictness: Some(strictness),
-                strategy: Some(strategy),
-            },
-            ap_hint,
-            eq,
-            ..Ft4Extras::default()
-        };
+        let mut extras = Ft4Extras::default();
+        extras.tuning.sync_min = Some(1.2);
+        extras.tuning.max_cand = Some(max_cand);
+        extras.tuning.osd = Some(true);
+        extras.tuning.strictness = Some(strictness);
+        extras.tuning.strategy = Some(strategy);
+        extras.ap_hint = ap_hint;
+        extras.eq = eq;
+        *d.extras_mut() = extras;
         run(&mut d, audio, &no_skip(), cb)
     })
 }
@@ -613,16 +609,13 @@ fn fst4_decode(audio: &Audio, submode: u8, profile: u8, cb: Option<&JsCallbackSy
                     .band(FST4_FLOW, FST4_FHIGH)
                     .depth(Depth::Deep),
             );
-            *d.extras_mut() = Fst4Extras {
-                tuning: Tuning {
-                    sync_min: Some(FST4_SYNC_MIN),
-                    max_cand: Some(FST4_MAX_CAND),
-                    osd: Some(true),
-                    strictness: Some(to_strictness(profile)),
-                    strategy: Some(Fst4Strategy::SinglePass),
-                },
-                ..Fst4Extras::default()
-            };
+            let mut extras = Fst4Extras::default();
+            extras.tuning.sync_min = Some(FST4_SYNC_MIN);
+            extras.tuning.max_cand = Some(FST4_MAX_CAND);
+            extras.tuning.osd = Some(true);
+            extras.tuning.strictness = Some(to_strictness(profile));
+            extras.tuning.strategy = Some(Fst4Strategy::SinglePass);
+            *d.extras_mut() = extras;
             run(&mut d, audio, &no_skip(), cb)
         }};
     }
@@ -840,12 +833,12 @@ fn q65_slot_secs(submode: u8) -> f32 {
 /// anywhere in the slot. Open the window to the whole slot and lower the score
 /// threshold so weak ionoscatter / EME signals reach the BP / fading metric.
 fn q65_wav_tuning(submode: u8) -> SearchTuning {
-    SearchTuning {
-        time_tolerance_early_sec: Some(q65_slot_secs(submode) / 2.0),
-        time_tolerance_late_sec: Some(q65_slot_secs(submode)),
-        score_threshold: Some(0.05),
-        max_candidates: Some(32),
-    }
+    let mut search = SearchTuning::default();
+    search.time_tolerance_early_sec = Some(q65_slot_secs(submode) / 2.0);
+    search.time_tolerance_late_sec = Some(q65_slot_secs(submode));
+    search.score_threshold = Some(0.05);
+    search.max_candidates = Some(32);
+    search
 }
 
 fn q65_decode(
@@ -859,7 +852,10 @@ fn q65_decode(
             let mut d = Decoder::<$p>::new(
                 default_params(<$p as mfsk_core::decoder::Decodable>::MODE).band(200.0, 3_000.0),
             );
-            *d.extras_mut() = Q65Extras { search: q65_wav_tuning(submode), fading, ..Q65Extras::default() };
+            let mut extras = Q65Extras::default();
+            extras.search = q65_wav_tuning(submode);
+            extras.fading = fading;
+            *d.extras_mut() = extras;
             let slot = SlotInput::f32(&audio);
             let res = match cb {
                 Some(cb) => d.decode_with(&slot, &|r| {

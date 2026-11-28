@@ -1,8 +1,9 @@
 {
   "name": "ft8-web",
   "type": "module",
+  "description": "WebFT8 WASM bindings for browser deployment",
   "version": "0.1.0",
-  "license": "GPL-3.0-or-later",
+  "license": "GPL-3.0-only",
   "files": [
     "ft8_web_bg.wasm",
     "ft8_web.js",

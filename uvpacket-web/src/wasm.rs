@@ -11,9 +11,8 @@ use wasm_bindgen::prelude::*;
 extern crate alloc;
 
 use mfsk_core::uvpacket::framing::{FrameHeader, MAX_PAYLOAD_BYTES};
-use mfsk_core::uvpacket::puncture::Mode;
 use mfsk_core::uvpacket::rx::{MultiChannelOpts, SlotEnergy};
-use mfsk_core::uvpacket::{rx, tx};
+use mfsk_core::uvpacket::{UvMode, rx, tx};
 
 /// Returns "uvpacket-web <ver> / mfsk-core <ver>" so the JS side can
 /// confirm which mfsk-core actually got linked into the deployed wasm
@@ -87,13 +86,13 @@ pub const APP_TYPE_QSL_V1: u8 = 0x1;
 /// `app_type` (4-bit) value for ADV (advertisement) v1 frames.
 pub const APP_TYPE_ADV_V1: u8 = 0x2;
 
-fn mode_from_u8(m: u8) -> Result<Mode, JsValue> {
-    // 0.4.x mode codes match `Mode::header_code()`:
+fn mode_from_u8(m: u8) -> Result<UvMode, JsValue> {
+    // 0.4.x mode codes match `UvMode::header_code()`:
     //   0 = UltraRobust, 1 = Robust, 2 = Standard, 3 = Express.
     // This replaces the 0.3.x mapping (0=Robust, 1=Standard,
     // 2=Fast, 3=Express); JS callers passing the old mapping need
     // to be updated.
-    Mode::from_header_code(m).ok_or_else(|| JsValue::from_str("mode must be 0..3"))
+    UvMode::from_header_code(m).ok_or_else(|| JsValue::from_str("mode must be 0..3"))
 }
 
 fn pick_block_count(payload_len: usize) -> Result<u8, JsValue> {
@@ -551,16 +550,12 @@ pub fn decode_uvpacket_multichannel(
     _mode_codes: Vec<u8>,     // ignored: preamble identifies mode
     _n_blocks: Vec<u8>,       // ignored: header block carries n_blocks
 ) -> Vec<DecodedSignedFrame> {
-    let mc_opts = MultiChannelOpts {
-        band_lo_hz,
-        band_hi_hz,
-        coarse_step_hz: if coarse_step_hz > 0.0 {
-            coarse_step_hz
-        } else {
-            MultiChannelOpts::default().coarse_step_hz
-        },
-        ..MultiChannelOpts::default()
-    };
+    let mut mc_opts = MultiChannelOpts::default();
+    mc_opts.band_lo_hz = band_lo_hz;
+    mc_opts.band_hi_hz = band_hi_hz;
+    if coarse_step_hz > 0.0 {
+        mc_opts.coarse_step_hz = coarse_step_hz;
+    }
     let fec_opts = mfsk_core::engine::FecOpts {
         bp_max_iter: 50,
         osd_depth: 2,
@@ -611,11 +606,9 @@ pub fn measure_slots(
     band_hi_hz: f32,
     slot_spacing_hz: f32,
 ) -> Vec<f32> {
-    let mc_opts = MultiChannelOpts {
-        band_lo_hz,
-        band_hi_hz,
-        ..MultiChannelOpts::default()
-    };
+    let mut mc_opts = MultiChannelOpts::default();
+    mc_opts.band_lo_hz = band_lo_hz;
+    mc_opts.band_hi_hz = band_hi_hz;
     let energies: Vec<SlotEnergy> = rx::measure_slot_energies(samples, &mc_opts, slot_spacing_hz);
     let mut out = Vec::with_capacity(energies.len() * 2);
     for s in energies {

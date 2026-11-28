@@ -87,6 +87,11 @@ webft8/
 
 ### ビルド
 
+ワークスペースとデスクトップ版は、公開済みの **mfsk-core 0.16.2** を使用します。
+Rust **1.93以上**が必要です。今回の移行は1.100.0でビルドしています。
+aarch64のreleaseビルドではRust 1.99.xを避け、1.100.0以降を使用してください
+（mfsk-coreのリリースノートに記載されたコンパイラのハングを避けるため）。
+
 ```bash
 # ネイティブ
 cargo build --release
@@ -96,7 +101,20 @@ cargo run -p ft8-bench --release    # ベンチマーク＋シミュレーショ
 cd ft8-web && wasm-pack build --target web --release
 ```
 
-ユニットテスト 19 件（ft8-bench 9 + uvpacket-web 9 + 統合テスト 1。`cargo test --workspace` 集計、ft8-web/ft8-desktop 自体はテストを持たない薄い binding 層。デコードエンジン mfsk-core は上流リポジトリで別途テスト済み）。WASM バイナリ 1.23 MB（gzip 転送時 339 KB）。フル PWA 一式（WASM + JS + HTML + アイコン）1.51 MB（gzip 転送時 432 KB）。
+リポジトリ直下から実行する検証コマンド:
+
+```bash
+cargo check --workspace --all-targets
+cargo test -p ft8-bench -p uvpacket-web
+node --test 'tests/unit/*.test.mjs'
+wasm-pack build --target web --release ft8-web
+node --test tests/wasm/decoder.test.mjs
+```
+
+WASMテストは、生成されたバインディングを通してFT8・FT4・FST4・WSPR・Q65と、
+FT8の途中結果・フェーズ間の重複除去を確認します。CIはワークスペース外のTauri版も
+Windowsでコンパイル確認します。無線機を接続した実機運用は検証対象に含みません。
+結果と検証範囲は[移行記録](notes/mfsk-core-0.16.2-migration.md)を参照してください。
 
 ## 参考文献
 
@@ -105,4 +123,5 @@ cd ft8-web && wasm-pack build --target web --release
 
 ## ライセンス
 
-GPL-3.0-or-later — WSJT-X から移植したアルゴリズムを含む。
+結合した配布物はGPL-3.0-onlyです。mfsk-coreと、そのWSJT-X由来のアルゴリズムの
+ライセンスに合わせています。各ソースファイルにある既存のライセンス表記も適用されます。

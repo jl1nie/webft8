@@ -7,8 +7,7 @@
 //! native so we can run it under `cargo test`.
 
 use mfsk_core::uvpacket::framing::FrameHeader;
-use mfsk_core::uvpacket::puncture::Mode;
-use mfsk_core::uvpacket::{rx, tx};
+use mfsk_core::uvpacket::{UvMode, rx, tx};
 
 use uvpacket_web::address::derive_all;
 use uvpacket_web::card::{QslCard, build_qsl_json, parse_card, DecodedCard};
@@ -66,7 +65,7 @@ fn signed_qsl_passes_clean_uvpacket_channel() {
     // 4. Encode through uvpacket TX. Pick the smallest block_count that fits.
     let block_count = (((payload.len() + 4) + 11) / 12).clamp(1, 32) as u8;
     let header = FrameHeader {
-        mode: Mode::Standard,
+        mode: UvMode::Standard,
         block_count,
         app_type: APP_TYPE_QSL_V1,
         sequence: 7,

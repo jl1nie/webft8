@@ -2,10 +2,10 @@
 use std::path::Path;
 
 use mfsk_core::engine::sync::refine_candidate;
+use mfsk_core::fec::ldpc::{bp::bp_decode, osd174_91, osd_npre::NDEEP2_174_91};
 use mfsk_core::ft8::{
     decode_block::{coarse_sync, compute_spectrogram, fill_symbol_spectra, symbol_spectra_direct, SymMask},
     downsample::downsample,
-    ldpc::{bp::bp_decode, osd::osd_decode},
     llr::{compute_llr, sync_quality},
     params::BP_MAX_ITER,
     Ft8,
@@ -28,7 +28,7 @@ fn try_all(llr_a: &[f32; 174], llr_b: &[f32; 174], llr_c: &[f32; 174], llr_d: &[
             return "BP";
         }
     }
-    if osd_decode(llr_a).is_some() {
+    if osd174_91(llr_a, NDEEP2_174_91, None).is_some() {
         return "OSD";
     }
     "FAIL"

@@ -79,6 +79,11 @@ webft8/
 
 ### Build
 
+The workspace and desktop app use the published **mfsk-core 0.16.2** release.
+Rust **1.93 or newer** is required; the migration was built with 1.100.0.
+For aarch64 release builds, avoid Rust 1.99.x (an upstream compiler hang
+documented in mfsk-core's release notes); use 1.100.0 or newer.
+
 ```bash
 # Native
 cargo build --release
@@ -88,7 +93,21 @@ cargo run -p ft8-bench --release    # benchmarks + simulation
 cd ft8-web && wasm-pack build --target web --release
 ```
 
-19 unit tests (ft8-bench 9 + uvpacket-web 9 + 1 integration test; `cargo test --workspace`. ft8-web/ft8-desktop are thin binding layers with no tests of their own — the decode engine, mfsk-core, is tested separately in its own upstream repo). WASM binary 1.23 MB (339 KB gzip).
+Validation commands, run from the repository root:
+
+```bash
+cargo check --workspace --all-targets
+cargo test -p ft8-bench -p uvpacket-web
+node --test 'tests/unit/*.test.mjs'
+wasm-pack build --target web --release ft8-web
+node --test tests/wasm/decoder.test.mjs
+```
+
+The WASM tests exercise the generated bindings for FT8, FT4, FST4, WSPR,
+Q65, and FT8 streaming/phase deduplication. CI also checks the excluded
+Tauri crate on Windows. These checks do not exercise live radio hardware.
+See [the migration record](notes/mfsk-core-0.16.2-migration.md) for results
+and the scope of the verification.
 
 ## References
 
@@ -97,4 +116,6 @@ cd ft8-web && wasm-pack build --target web --release
 
 ## License
 
-GPL-3.0-or-later — includes ported algorithms from WSJT-X.
+GPL-3.0-only for the combined distribution, matching the mfsk-core decoder
+and its WSJT-X-derived algorithms. Existing source-file license notices
+remain applicable.

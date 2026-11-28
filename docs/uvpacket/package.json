@@ -1,0 +1,17 @@
+{
+  "name": "uvpacket-web",
+  "type": "module",
+  "description": "uvpacket WASM bindings + signed-QSL exchange (Monacoin-compatible secp256k1) for browser deployment",
+  "version": "0.2.9",
+  "license": "GPL-3.0-only",
+  "files": [
+    "uvpacket_web_bg.wasm",
+    "uvpacket_web.js",
+    "uvpacket_web.d.ts"
+  ],
+  "main": "uvpacket_web.js",
+  "types": "uvpacket_web.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

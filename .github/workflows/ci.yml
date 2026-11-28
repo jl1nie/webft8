@@ -7,8 +7,8 @@
 #     notes/tx-safety-invariants.md) — app.js has no exports, so nothing there
 #     is importable yet
 #   - anything requiring real audio or a real serial port (invariants 1-2)
-#   - ft8-desktop/src-tauri — excluded from the workspace and needs webkit on
-#     Linux; it is built during ./release.sh instead
+#   - desktop packaging and real audio/serial devices (the Windows job below
+#     checks the excluded Tauri crate's Rust API, not a running application)
 
 name: CI
 
@@ -44,7 +44,7 @@ jobs:
         run: cargo test -p ft8-bench -p uvpacket-web
 
   wasm:
-    name: wasm build
+    name: wasm build and runtime
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,10 +52,32 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: install wasm-pack
+        run: cargo install wasm-pack --version 0.15.1 --locked
       # docs/ is served straight from this repo with no build step, so a
       # wasm crate that stops compiling would otherwise only surface at
       # release time, inside deploy.sh.
       - name: build ft8-web
-        run: cargo build -p ft8-web --target wasm32-unknown-unknown --release
+        run: wasm-pack build --target web --release ft8-web
+      - name: exercise generated ft8-web bindings
+        run: node --test tests/wasm/decoder.test.mjs
       - name: build uvpacket-web
         run: cargo build -p uvpacket-web --target wasm32-unknown-unknown --release
+
+  desktop:
+    name: desktop Rust API
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ft8-desktop/src-tauri -> target
+      # The desktop crate is deliberately outside the root workspace. Check
+      # it on Windows so a decoder API change cannot hide behind a green PWA
+      # build; no Linux WebKit/ALSA development packages are needed here.
+      - name: check desktop
+        run: cargo check --manifest-path ft8-desktop/src-tauri/Cargo.toml
