@@ -125,3 +125,7 @@ Windowsでコンパイル確認します。無線機を接続した実機運用�
 
 結合した配布物はGPL-3.0-onlyです。mfsk-coreと、そのWSJT-X由来のアルゴリズムの
 ライセンスに合わせています。各ソースファイルにある既存のライセンス表記も適用されます。
+
+アプリから呼び出す参考例は[examples/mobile-wasm](examples/mobile-wasm/README.ja.md)にあります。
+新規のSwift／Kotlin通信クライアントはApache-2.0、別途配信するWASM側はGPL-3.0-onlyです。
+ライセンス上の区分と実機検証の制限も記載しています。

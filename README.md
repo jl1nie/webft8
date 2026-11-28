@@ -119,3 +119,7 @@ and the scope of the verification.
 GPL-3.0-only for the combined distribution, matching the mfsk-core decoder
 and its WSJT-X-derived algorithms. Existing source-file license notices
 remain applicable.
+
+Native calling examples are available in [examples/mobile-wasm](examples/mobile-wasm/README.md).
+Their new Swift/Kotlin transport clients are Apache-2.0; the separately hosted
+WASM endpoint remains GPL-3.0-only. The examples include licensing and device-testing limitations.
