@@ -184,6 +184,28 @@ The listener is registered before navigation, restricted to the configured
 HTTPS origin/main frame, and uses asynchronous string messages. It exposes
 no general-purpose native API to the web endpoint.
 
+## Hidden WebView suspension check (not yet verified on a device)
+
+Whether a WebView that is **not shown** keeps running (timers, WASM decode)
+is the central open question of this approach. [ios-suspend-test](ios-suspend-test/)
+is a small SwiftUI app that measures it: a plain `WKWebView` with the default
+configuration is created in one of three shapes (not in any window / in the
+window at 1x1 hidden / visible as a control), loads a page that ticks every
+second and decodes one FT8 slot every 15 seconds, and the app reports gaps
+(`JS GAP` only = the WebView was throttled; `NATIVE GAP` too = the app was
+suspended).
+
+**Verified (2026-11-29, iOS Simulator only, iPhone 17 Pro / iOS 26.5):** a
+`WKWebView` in the 1x1 hidden shape loads the WASM through a custom URL scheme
+and decodes the bundled slot (14 stations, same as under Node); about 15
+seconds were observed with no gap. **Not verified:** everything about
+suspension. The Simulator does not suspend apps or enforce memory limits like
+iOS does, and its timings are the Mac's, so it cannot answer the question. A
+real iPhone, run detached from Xcode, is required; none has been measured yet.
+The app decodes on the main thread with mfsk-core's `bench/wasm`, not through
+this endpoint's Worker, so a result describes WebView scheduling, not this
+endpoint.
+
 ## Protocol and limits
 
 The endpoint sends `{"event":"ready","apiVersion":1,"modes":["FT8"]}`
