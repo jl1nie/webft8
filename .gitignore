@@ -34,3 +34,7 @@ Thumbs.db
 /decoded.txt
 /jt9_wisdom.dat
 /timer.out
+/examples/mobile-wasm/ios-suspend-test/WVSuspendTest/Web/pkg/
+/examples/mobile-wasm/ios-suspend-test/WVSuspendTest/Web/qso3_busy.wav
+/examples/mobile-wasm/ios-suspend-test/build/
+/examples/mobile-wasm/ios-suspend-test/**/xcuserdata/

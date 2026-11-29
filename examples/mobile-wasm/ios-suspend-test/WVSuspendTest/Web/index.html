@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>wv-suspend-test</title>
+<body>
+<script type="module">
+// Posts to native: 1 s ticks, a decode every 15 s (one FT8 slot), visibility changes.
+// Native compares its own heartbeat against these to tell "app suspended"
+// (both gap) from "WebView throttled" (only the JS side gaps).
+const post = (o) => window.webkit.messageHandlers.wv.postMessage(o);
+
+let seq = 0;
+setInterval(() => post({ k: "tick", seq: seq++, t: performance.now() }), 1000);
+document.addEventListener("visibilitychange", () =>
+  post({ k: "vis", state: document.visibilityState, t: performance.now() }));
+
+function parseWavMonoI16(buf) {
+  const dv = new DataView(buf);
+  let off = 12, ch = 1, data = null;
+  while (off + 8 <= buf.byteLength) {
+    const id = String.fromCharCode(...new Uint8Array(buf, off, 4));
+    const size = dv.getUint32(off + 4, true);
+    if (id === "fmt ") ch = dv.getUint16(off + 10, true);
+    if (id === "data") data = new Int16Array(buf.slice(off + 8, off + 8 + size));
+    off += 8 + size + (size % 2);
+  }
+  if (ch === 1) return data;
+  const mono = new Int16Array(data.length / ch);
+  for (let i = 0; i < mono.length; i++) mono[i] = data[i * ch];
+  return mono;
+}
+
+let backend = "busy-loop (no wasm: run scripts/build-wasm.sh)";
+let decode = (audio) => { const t = performance.now(); while (performance.now() - t < 300); return ""; };
+let audio = new Int16Array(0);
+
+try {
+  const m = await import("./pkg/mfsk_wasm_bench.js");
+  await m.default();
+  decode = m.decode_wav;
+  audio = parseWavMonoI16(await (await fetch("qso3_busy.wav")).arrayBuffer());
+  backend = `wasm decode_wav (${audio.length} samples)`;
+} catch (e) {
+  post({ k: "info", msg: "wasm not loaded: " + e });
+}
+post({ k: "info", msg: "backend: " + backend });
+
+function slot() {
+  const t0 = performance.now();
+  const out = decode(audio);
+  const n = out ? out.split("\n").length : 0;
+  post({ k: "decode", ms: performance.now() - t0, stations: n, t: performance.now() });
+}
+slot();
+setInterval(slot, 15000);
+</script>
+</body>
