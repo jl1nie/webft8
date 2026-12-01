@@ -1,5 +1,5 @@
 // Service Worker for WebFT8 PWA — offline cache
-const CACHE_NAME = 'webft8-v0.10.1-048ac590-uv0.2.9-7fa63176';
+const CACHE_NAME = 'webft8-v0.10.2-048ac590-uv0.2.9-7fa63176';
 const ASSETS = [
   './',
   './index.html',
