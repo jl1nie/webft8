@@ -15,7 +15,7 @@ tauri = { version = "2.0", features = [] }
 tauri-plugin-shell = "2.0"
 
 # FT8 decode engine (native)
-mfsk-core = { version = "0.16.2", default-features = false, features = ["ft8", "fft-rustfft"] }
+mfsk-core = { version = "0.17.0", default-features = false, features = ["ft8", "fft-rustfft"] }
 
 # FFT for waterfall
 rustfft = "6"

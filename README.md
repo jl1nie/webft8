@@ -79,7 +79,7 @@ webft8/
 
 ### Build
 
-The workspace and desktop app use the published **mfsk-core 0.16.2** release.
+The workspace and desktop app use the published **mfsk-core 0.17.0** release.
 Rust **1.93 or newer** is required; the migration was built with 1.100.0.
 For aarch64 release builds, avoid Rust 1.99.x (an upstream compiler hang
 documented in mfsk-core's release notes); use 1.100.0 or newer.

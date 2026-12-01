@@ -9,13 +9,13 @@
     "decode",
     "dispose"
   ],
-  "buildId": "316f998fc219e1384448b3e4a7d43da72bfbf473de9b9635a35499ff12b7feaa",
-  "mfskCoreVersion": "0.16.2",
+  "buildId": "b3258f8fd08d0931e7c0199b1ab2a873448cc35cc3ae1daf435e9bf6cb5e0063",
+  "mfskCoreVersion": "0.17.0",
   "license": "GPL-3.0-only",
-  "wasmSha256": "a08a3a09f6c4559662d04b053585db763572404c90971c4ff6f841ed68740a45",
-  "jsSha256": "13f5c84c9e9f511a9918eacc87f260476852d8f571efd9d5a5e62597f0e098d3",
+  "wasmSha256": "a891690c768faa20d5a3066625ef37a6b7a90c86f2b4ac84c0d239c41f60d6a3",
+  "jsSha256": "ec83df03914e03732f8df77b00297cd88b7be6b2ea54c7fd825d993503ed486e",
   "sourceRepository": "https://github.com/jl1nie/webft8",
-  "mfskCoreSource": "https://github.com/jl1nie/mfsk-core/tree/v0.16.2",
-  "endpoint": "./v1-316f998fc219e138/native-decoder.html",
-  "endpointURL": "https://jl1nie.github.io/webft8/mobile-wasm/v1-316f998fc219e138/native-decoder.html"
+  "mfskCoreSource": "https://github.com/jl1nie/mfsk-core/tree/v0.17.0",
+  "endpoint": "./v1-b3258f8fd08d0931/native-decoder.html",
+  "endpointURL": "https://jl1nie.github.io/webft8/mobile-wasm/v1-b3258f8fd08d0931/native-decoder.html"
 }

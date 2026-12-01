@@ -12,12 +12,13 @@ resolver = "2"
 # Published release; the 0.13-era git pin is archived in
 # notes/mfsk-core-pin-log-archive.md. The WASM and desktop wrappers keep
 # their existing frontend API. Bench diagnostics alone use __internal.
-# Validation and behavior changes: notes/mfsk-core-0.16.2-migration.md.
+# Validation and behavior changes: notes/mfsk-core-0.16.2-migration.md
+# (0.17.0 is a drop-in bump: no API changes needed in this workspace).
 [workspace.package]
 rust-version = "1.93"
 
 [workspace.dependencies]
-mfsk-core = { version = "0.16.2", default-features = false }
+mfsk-core = { version = "0.17.0", default-features = false }
 
 # Workspace-wide release profile for the WASM cdylibs.
 #
