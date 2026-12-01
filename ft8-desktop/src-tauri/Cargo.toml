@@ -1,6 +1,6 @@
 [package]
 name = "ft8-desktop"
-version = "0.10.1"
+version = "0.10.2"
 edition = "2021"
 rust-version = "1.93"
 license = "GPL-3.0-only"
@@ -15,7 +15,7 @@ tauri = { version = "2.0", features = [] }
 tauri-plugin-shell = "2.0"
 
 # FT8 decode engine (native)
-mfsk-core = { version = "0.16.2", default-features = false, features = ["ft8", "fft-rustfft"] }
+mfsk-core = { version = "0.17.0", default-features = false, features = ["ft8", "fft-rustfft"] }
 
 # FFT for waterfall
 rustfft = "6"
