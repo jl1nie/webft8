@@ -270,26 +270,68 @@ CQ・宛先付きグリッド・負のレポート・RR73を、iOS／Androidそ�
 
 ## 公開済みスナップショットの保守
 
-### 新しいスナップショットの出し方（メンテナ向け）
+**スナップショット**とは、`docs/mobile-wasm/v1-<ハッシュ>/`の1ディレクトリ一式です
+（`native-decoder.html`、`native-decoder.js`、`native-decoder-worker.js`、
+`ft8_web.js`、`ft8_web_bg.wasm`、`package.json`、`manifest.json`、`LICENSE`、`SOURCE.md`）。
+ネイティブアプリは、そのURLと各ファイルのSHA-256を固定して使います。
+ハッシュ付きの配布は、最初のスナップショット（2026-11-28）からあります。
+利用者向けの説明は前節の「我々のgithub.ioからの配布」にあり、この節はメンテナ向けです。
 
-スナップショットはネイティブアプリが固定して使うもので、PWAのリリースの副産物では
-ありません。ネイティブ側が必要としたとき（新しいmfsk-coreやエンドポイントの修正）に
-作り、ライブラリを上げるたびには作りません。`docs/`のPWAは、新しい
-スナップショットなしで新しいmfsk-coreへ移れます。
+| 対象 | 性質 |
+|---|---|
+| `docs/mobile-wasm/v1-<ハッシュ>/` | アプリが固定する一式。公開したら**変更しない** |
+| `v1-<ハッシュ>/manifest.json` | その一式の`buildId`・mfsk-core版・JS／WASMのSHA-256・ソース参照先 |
+| `docs/mobile-wasm/index.json` | 最新のスナップショットの`manifest.json`に`endpoint`と`endpointURL`を足したもの。`--pages`の実行のたびに、その回のビルドへ**書き換わる** |
 
-1. mfsk-coreを上げ、固定したツールチェーン（`rust-toolchain.toml`、Rust 1.100.0以降）でビルドします。
+### スナップショットが新しくなる条件
+
+- ディレクトリ名は、`manifest.json`を除く**全ファイル**（名前・サイズ・中身）のSHA-256の先頭16桁です。
+  WASMとJSだけでなく、`LICENSE`、`SOURCE.md`、`native-decoder.*`を1文字直しても、新しいディレクトリになります。
+  内容が同じなら名前も同じで、再実行しても増えません。
+- `Cargo.lock`はコミットされていません（`.gitignore`）。同じソースを後日ビルドして、公開済みと同じバイト列に
+  なるとは限りません。公開済みの版が必要なときは、再ビルドせず、公開済みのディレクトリをコピーします。
+- `manifest.json`のmfsk-core版は、ルートの`Cargo.toml`の`mfsk-core`の`version`から取ります。
+
+### 新しいスナップショットの出し方
+
+ネイティブアプリが必要としたとき（新しいmfsk-coreやエンドポイントの修正）に作ります。
+ライブラリを上げるたびには作りません。`docs/`のPWAは、新しいスナップショットなしで
+新しいmfsk-coreへ移れます。
+
+1. mfsk-coreを上げます。ルートの`Cargo.toml`の`[workspace.dependencies]`の`mfsk-core`の`version`と、
+   `ft8-desktop/src-tauri/Cargo.toml`の同じ指定、READMEの「mfsk-core x.y.z」の記述を揃えます。
+   ツールチェーンは`rust-toolchain.toml`が選びます（Rust 1.100.0以降。1.99.1ではビルドが終わりませんでした）。
 2. `wasm-pack build --target web --release ft8-web`の後に
    `bash examples/mobile-wasm/build-web.sh --pages`を実行します。新しい
-   `docs/mobile-wasm/v1-<内容のハッシュ>/`ができ、`docs/mobile-wasm/index.json`が書き換わります。
-3. `node --test tests/wasm/native-bridge.test.mjs`を実行し、さらに
-   `WEBFT8_REFERENCE_DIR`に新しいスナップショットのディレクトリを指定して再実行します。
-4. スナップショットのディレクトリを、ビルド元のソースの版と同じコミットに入れます
-   （`SOURCE.md`が`git log -- docs/mobile-wasm/v1-<hash>`を指します）。
-5. Pagesに載った後、ネイティブアプリの開発者へ、新しい`endpointURL`と、
-   `manifest.json`のJS／WASMのダイジェストを伝えます。
+   `docs/mobile-wasm/v1-<ハッシュ>/`ができ、`docs/mobile-wasm/index.json`が書き換わります。
+   `git status docs/mobile-wasm`で、増えたディレクトリを確認します。
+3. 新しいスナップショットでテストを通します。`node --test tests/wasm/native-bridge.test.mjs`は
+   既定では`examples/mobile-wasm/dist/`を対象にします。`WEBFT8_REFERENCE_DIR=docs/mobile-wasm/v1-<ハッシュ>`
+   を付けて再実行すると、Pagesに載る形のディレクトリを対象にします。**`index.json`を公開する前に**行います。
+4. スナップショットのディレクトリと`index.json`を、ビルド元のソースの版と同じコミットに入れます
+   （`SOURCE.md`が`git log -- docs/mobile-wasm/v1-<hash>`でその版を指すためです）。
+5. Pagesに載った後、取得して確かめます。公開された`ft8_web_bg.wasm`の`sha256sum`が、
+   `manifest.json`の`wasmSha256`と一致することを見ます。
+6. ネイティブアプリの開発者へ、新しい`endpointURL`と、ファイルごとのSHA-256を伝えます
+   （v4.20は、HTML・JS・WASMの5ファイルを照合します。`manifest.json`にあるのはJSとWASMの2つなので、
+   ディレクトリで`sha256sum`を取れば全ファイルの値が出ます）。アプリ側はURLとハッシュを差し替え、
+   アプリの更新として審査に出し直します（Issue #14）。それまでは、旧スナップショットが使われ続けます。
 
-コミットフックは`deploy.sh`を実行し、**コミットのたびに**スナップショットを作ってステージします。
-公開しないコミットは、pushする前に、新しいディレクトリを外し、`index.json`を元に戻す必要があります。
+### 公開しないコミットでの扱い
+
+コミットフックは`deploy.sh`を実行し、**コミットのたびに**スナップショットを作って`git add -f docs/mobile-wasm/`
+でステージします。PWAだけを更新して、モバイル用は公開しないときは、pushする前に取り除きます。
+
+```sh
+git rm -r --cached docs/mobile-wasm/v1-<新しいハッシュ>
+rm -rf docs/mobile-wasm/v1-<新しいハッシュ>
+git checkout origin/main -- docs/mobile-wasm/index.json
+git commit --amend --no-verify --no-edit    # フックを通すと、また作られます
+git diff origin/main --stat -- docs/mobile-wasm   # 何も出なければ、モバイル用は変わっていません
+```
+
+以後、文書だけのコミットも`--no-verify`で行います（PWAの`docs/`は、フックが再生成するものなので、
+PWAを変えたいコミットでは使いません）。
 
 ### 公開したスナップショットは変更も削除もしない
 
@@ -298,5 +340,9 @@ CQ・宛先付きグリッド・負のレポート・RR73を、iOS／Androidそ�
 すべてのアプリが外部エンジンを使えなくなります。ストア審査を通ったアプリを別のURLへ
 向け直すには、アプリの新しいリリースが要ります。そのため、公開した
 `docs/mobile-wasm/v1-<hash>/`は編集・上書き・削除をしません。修正は、新しいハッシュの
-新しいスナップショットとして出します。`index.json`は最新のものを指し、古い
-ディレクトリはそのまま残します。
+新しいスナップショットとして出し、古いディレクトリはそのまま残します。
+
+`index.json`は、最新のスナップショットを知るための案内です。アプリが実行時に読んで
+最新へ追従する用途ではありません。追従すると、審査を通っていない版を取り込むことになります
+（Issue #14で懸念された点です）。`index.json`を新しいスナップショットへ動かすのは、
+手順3のテストの後です。
