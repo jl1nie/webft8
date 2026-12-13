@@ -290,27 +290,69 @@ or device audio tests.
 
 ## Maintaining the published snapshots
 
-### Releasing a new snapshot (maintainers)
+A **snapshot** is one directory, `docs/mobile-wasm/v1-<hash>/`, with all of its files
+(`native-decoder.html`, `native-decoder.js`, `native-decoder-worker.js`, `ft8_web.js`,
+`ft8_web_bg.wasm`, `package.json`, `manifest.json`, `LICENSE`, `SOURCE.md`). A native app
+pins its URL and the SHA-256 of each file. Hash-addressed snapshots have existed since the
+first one (2026-11-28). The user-facing description is in "Distribution from our github.io
+site" above; this section is for maintainers.
 
-A snapshot is something native apps pin, not a by-product of a PWA release.
-Make a new one when a native client needs it (a newer mfsk-core or a fix in the
-endpoint), not at every library bump: the PWA in `docs/` can move to a new
-mfsk-core without a new snapshot.
+| What | Nature |
+|---|---|
+| `docs/mobile-wasm/v1-<hash>/` | The set an app pins. Once published it is **never changed** |
+| `v1-<hash>/manifest.json` | That set's `buildId`, mfsk-core version, JS/WASM SHA-256, source links |
+| `docs/mobile-wasm/index.json` | The newest snapshot's `manifest.json` plus `endpoint` and `endpointURL`. **Rewritten** by every `--pages` run, to that run's build |
 
-1. Bump mfsk-core and build with the pinned toolchain (`rust-toolchain.toml`, Rust 1.100.0+).
+### What makes a snapshot new
+
+- The directory name is the first 16 hex digits of a SHA-256 over **every file except
+  `manifest.json`** (name, size and bytes). Editing `LICENSE`, `SOURCE.md` or `native-decoder.*` by
+  one character gives a new directory, as a new WASM or JS does. The same content gives the same
+  name, so a repeated run adds nothing.
+- `Cargo.lock` is not committed (`.gitignore`), so building the same source later is not
+  guaranteed to give the published bytes. To serve a published version, copy the published
+  directory; do not rebuild it.
+- The mfsk-core version in `manifest.json` is read from the `version` of `mfsk-core` in the root `Cargo.toml`.
+
+### Releasing a new snapshot
+
+Make one when a native app needs it (a newer mfsk-core, or a fix in the endpoint), not at every
+library bump. The PWA in `docs/` can move to a new mfsk-core without a new snapshot.
+
+1. Bump mfsk-core: the `version` of `mfsk-core` under `[workspace.dependencies]` in the root
+   `Cargo.toml`, the same entry in `ft8-desktop/src-tauri/Cargo.toml`, and the "mfsk-core x.y.z"
+   sentence in the README. `rust-toolchain.toml` selects the toolchain (Rust 1.100.0+; on 1.99.1 the build did not finish).
 2. `wasm-pack build --target web --release ft8-web`, then
    `bash examples/mobile-wasm/build-web.sh --pages`. This writes the new
-   `docs/mobile-wasm/v1-<content hash>/` and rewrites `docs/mobile-wasm/index.json`.
-3. `node --test tests/wasm/native-bridge.test.mjs`, then again with
-   `WEBFT8_REFERENCE_DIR` set to the new snapshot directory.
-4. Commit the snapshot directory together with the source revision it was built
-   from (`SOURCE.md` points at `git log -- docs/mobile-wasm/v1-<hash>`).
-5. Once it is on Pages, give the native app developers the new `endpointURL` and
-   the JS/WASM digests from its `manifest.json`.
+   `docs/mobile-wasm/v1-<hash>/` and rewrites `docs/mobile-wasm/index.json`.
+   `git status docs/mobile-wasm` shows the added directory.
+3. Run the tests on the new snapshot. `node --test tests/wasm/native-bridge.test.mjs` targets
+   `examples/mobile-wasm/dist/` by default; with `WEBFT8_REFERENCE_DIR=docs/mobile-wasm/v1-<hash>`
+   it targets the directory that Pages will serve. Do this **before `index.json` is published**.
+4. Commit the snapshot directory and `index.json` together with the source revision they were
+   built from (`SOURCE.md` points at it through `git log -- docs/mobile-wasm/v1-<hash>`).
+5. Once it is on Pages, fetch it and check that the `sha256sum` of the served `ft8_web_bg.wasm`
+   equals `wasmSha256` in `manifest.json`.
+6. Tell the native app developers the new `endpointURL` and the SHA-256 of each file (v4.20
+   checks five files: HTML, JS and WASM; `manifest.json` lists two of them, and `sha256sum`
+   over the directory gives all). They swap the URL and hashes and submit an app update for
+   review (Issue #14); until then the old snapshot keeps being used.
 
-The pre-commit hook runs `deploy.sh`, which builds and stages a snapshot on
-**every** commit. A commit that must not publish one has to drop the new
-directory and restore `index.json` before it is pushed.
+### A commit that must not publish a snapshot
+
+The pre-commit hook runs `deploy.sh`, which builds a snapshot and stages `docs/mobile-wasm/`
+(`git add -f`) on **every** commit. To update only the PWA, remove it before pushing:
+
+```sh
+git rm -r --cached docs/mobile-wasm/v1-<new hash>
+rm -rf docs/mobile-wasm/v1-<new hash>
+git checkout origin/main -- docs/mobile-wasm/index.json
+git commit --amend --no-verify --no-edit    # the hook would make it again
+git diff origin/main --stat -- docs/mobile-wasm   # empty: the mobile endpoint is unchanged
+```
+
+Commit docs-only changes with `--no-verify` afterwards (not a commit that is meant to change
+the PWA's `docs/`, which the hook regenerates).
 
 ### Published snapshots are never changed or removed
 
@@ -319,5 +361,8 @@ to its bundled engine on any mismatch. A directory that changes, or goes away,
 therefore turns every pinned app off its external engine, and a store-reviewed
 app can only be repointed by a new app release. So a published
 `docs/mobile-wasm/v1-<hash>/` is not edited, overwritten or deleted. A fix is a
-new snapshot with a new hash; `index.json` names the newest, and the older
-directories stay where they are.
+new snapshot with a new hash; the older directories stay where they are.
+
+`index.json` tells people which snapshot is the newest. It is not for an app to read at run
+time and follow: that would take in a version that has not been reviewed (the concern of
+Issue #14). `index.json` is moved to a new snapshot only after the tests of step 3.
