@@ -56,6 +56,33 @@ and notices as required by the GPL. Supply the resulting
 The generated JS and WASM must come from the same build. Node.js 22+ is
 needed for packaging. Without `--pages`, only the standalone `dist/` is assembled.
 
+### Hosting the endpoint on your own GitHub Pages
+
+The copy on our Pages is a reference and a convenience. An app that ships should
+serve its own copy, so that its availability and its update timing are the app
+developer's. The static endpoint needs nothing but HTTPS, and a copy made as
+below carries the same digests as ours.
+
+1. Take a complete snapshot directory, `docs/mobile-wasm/v1-<hash>/` of this
+   repository, **unmodified and all files together** (`native-decoder.html`,
+   `native-decoder.js`, `native-decoder-worker.js`, `ft8_web.js`,
+   `ft8_web_bg.wasm`, `package.json`, `manifest.json`, `LICENSE`, `SOURCE.md`).
+   Or build your own with `build-web.sh` (without `--pages`) and publish `dist/`.
+2. Put it in the publishing source of your own Pages site (a repository's
+   `docs/` folder or a Pages branch), under a path that carries the hash.
+3. Pin `https://<you>.github.io/<repo>/<path>/native-decoder.html` in the app,
+   with the digests from that directory's `manifest.json`. They equal the
+   published ones for an unmodified copy.
+4. Check the copy before shipping: `WEBFT8_REFERENCE_DIR=<the directory>
+   node --test tests/wasm/native-bridge.test.mjs`.
+5. Treat it as immutable, as above: a new version is a new directory, and the
+   app is repointed by an app update.
+
+You are then the one distributing the GPL-3.0-only files: keep `LICENSE` and
+`SOURCE.md`, and keep the corresponding source reachable (`SOURCE.md` names this
+repository's revision and the mfsk-core release; a modified copy needs its own).
+This is not legal advice.
+
 ### Distribution from our github.io site
 
 The same static endpoint can be served by the existing GitHub Pages site;
@@ -260,3 +287,37 @@ paths, while preserving the UTC slot timestamp. CI repeats this suite on
 the actual `docs/mobile-wasm/v1-<hash>/` distribution, as well as compiling
 Swift for iOS and the Kotlin library. These are software loopbacks, not RF
 or device audio tests.
+
+## Maintaining the published snapshots
+
+### Releasing a new snapshot (maintainers)
+
+A snapshot is something native apps pin, not a by-product of a PWA release.
+Make a new one when a native client needs it (a newer mfsk-core or a fix in the
+endpoint), not at every library bump: the PWA in `docs/` can move to a new
+mfsk-core without a new snapshot.
+
+1. Bump mfsk-core and build with the pinned toolchain (`rust-toolchain.toml`, Rust 1.100.0+).
+2. `wasm-pack build --target web --release ft8-web`, then
+   `bash examples/mobile-wasm/build-web.sh --pages`. This writes the new
+   `docs/mobile-wasm/v1-<content hash>/` and rewrites `docs/mobile-wasm/index.json`.
+3. `node --test tests/wasm/native-bridge.test.mjs`, then again with
+   `WEBFT8_REFERENCE_DIR` set to the new snapshot directory.
+4. Commit the snapshot directory together with the source revision it was built
+   from (`SOURCE.md` points at `git log -- docs/mobile-wasm/v1-<hash>`).
+5. Once it is on Pages, give the native app developers the new `endpointURL` and
+   the JS/WASM digests from its `manifest.json`.
+
+The pre-commit hook runs `deploy.sh`, which builds and stages a snapshot on
+**every** commit. A commit that must not publish one has to drop the new
+directory and restore `index.json` before it is pushed.
+
+### Published snapshots are never changed or removed
+
+A native client pins the full URL and the SHA-256 of each file, and falls back
+to its bundled engine on any mismatch. A directory that changes, or goes away,
+therefore turns every pinned app off its external engine, and a store-reviewed
+app can only be repointed by a new app release. So a published
+`docs/mobile-wasm/v1-<hash>/` is not edited, overwritten or deleted. A fix is a
+new snapshot with a new hash; `index.json` names the newest, and the older
+directories stay where they are.
