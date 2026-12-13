@@ -1,0 +1,8 @@
+# Host toolchain, pinned like mfsk-core's own rust-toolchain.toml.
+# Measured 2026-12-14 (mfsk-core 0.18.0, wasm32, lto = true): rustc 1.99.1 did not finish
+# building ft8-web (one rustc at 100% CPU for 7.5 hours, stopped by hand); rustc 1.100.0
+# built it in 23 s. See mfsk-core's rust-toolchain.toml for the 1.99 loop-vectorize hang.
+[toolchain]
+channel = "1.100.0"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
