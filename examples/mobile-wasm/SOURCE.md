@@ -5,15 +5,18 @@ This bundle is GPL-3.0-only. See the accompanying LICENSE. The native
 Swift/Kotlin transport examples have their own Apache-2.0 notices; this does
 not establish a GPL exemption for a combined host application.
 
-- Corresponding wrapper source, Cargo.lock, build scripts and notices:
+- Corresponding wrapper source, build scripts and notices:
   https://github.com/jl1nie/webft8 . Use the repository revision publishing
   this `docs/mobile-wasm/v1-<hash>/` directory; the directory and its source
   changes are committed together. `git log -- docs/mobile-wasm/v1-<hash>`
   identifies that revision. The page and Worker JS are also included here
   as readable, unminified source.
 - Core source: https://github.com/jl1nie/mfsk-core/releases . The exact
-  released core version and source URL are recorded in manifest.json;
-  locked Rust dependencies and their source locations are in Cargo.lock.
+  released core version and source URL are recorded in manifest.json. The
+  dependency requirements are in the Cargo.toml files of that revision;
+  Cargo.lock is not committed, so the resolved versions of the other
+  dependencies are not recorded there, and a rebuild is not guaranteed to
+  reproduce the published bytes (serve the published directory itself).
 - Build: Rust 1.100.0+, wasm32-unknown-unknown, wasm-pack 0.15.1, Node.js 22+.
   From that source revision:
 

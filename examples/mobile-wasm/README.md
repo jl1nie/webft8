@@ -333,7 +333,10 @@ library bump. The PWA in `docs/` can move to a new mfsk-core without a new snaps
    built from (`SOURCE.md` points at it through `git log -- docs/mobile-wasm/v1-<hash>`).
 5. Once it is on Pages, fetch it and check that the `sha256sum` of the served `ft8_web_bg.wasm`
    equals `wasmSha256` in `manifest.json`.
-6. Tell the native app developers the new `endpointURL` and the SHA-256 of each file (v4.20
+6. Attach the snapshot to the GitHub Release as a zip (`webft8-mobile-wasm-v1-<hash>.zip`: the
+   `v1-<hash>/` directory and `index.json`, as in v0.10.2), and say in the release notes which
+   snapshot is current and that the earlier ones stay hosted.
+7. Tell the native app developers the new `endpointURL` and the SHA-256 of each file (v4.20
    checks five files: HTML, JS and WASM; `manifest.json` lists two of them, and `sha256sum`
    over the directory gives all). They swap the URL and hashes and submit an app update for
    review (Issue #14); until then the old snapshot keeps being used.
