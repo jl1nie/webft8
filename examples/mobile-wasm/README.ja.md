@@ -312,7 +312,10 @@ CQ・宛先付きグリッド・負のレポート・RR73を、iOS／Androidそ�
    （`SOURCE.md`が`git log -- docs/mobile-wasm/v1-<hash>`でその版を指すためです）。
 5. Pagesに載った後、取得して確かめます。公開された`ft8_web_bg.wasm`の`sha256sum`が、
    `manifest.json`の`wasmSha256`と一致することを見ます。
-6. ネイティブアプリの開発者へ、新しい`endpointURL`と、ファイルごとのSHA-256を伝えます
+6. スナップショットをzipにしてGitHub Releaseに添付します（`webft8-mobile-wasm-v1-<hash>.zip`。
+   `v1-<hash>/`ディレクトリと`index.json`を入れます。v0.10.2と同じ形です）。リリースノートには、
+   どれが最新で、以前のものも配信し続けることを書きます。
+7. ネイティブアプリの開発者へ、新しい`endpointURL`と、ファイルごとのSHA-256を伝えます
    （v4.20は、HTML・JS・WASMの5ファイルを照合します。`manifest.json`にあるのはJSとWASMの2つなので、
    ディレクトリで`sha256sum`を取れば全ファイルの値が出ます）。アプリ側はURLとハッシュを差し替え、
    アプリの更新として審査に出し直します（Issue #14）。それまでは、旧スナップショットが使われ続けます。
